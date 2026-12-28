@@ -2,6 +2,9 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Bot, DEFAULTS, PAIRS, PAIR_IDS, freshState, type BotEvent, type BotState, type Candle, type Done, type PairId, type Settings } from './bot/engine';
 import { nextWindow } from './bot/clock';
+import { Exness, serverAddress } from './exness/api';
+import { readKey } from './exness/sign';
+import { Trader, emptyLive, type LiveSaved } from './exness/trader';
 import { Feed, FeedError } from './bot/feed';
 import * as shell from './shell';
 import { cash, clock, signed } from './format';
@@ -17,6 +20,8 @@ interface Saved { v: 1; prefs: Prefs; settings: Settings; bot: BotState }
 export interface Away { from: number; done: Done[]; skipped?: boolean }
 
 const KEY = 'quadbasket.v1';
+/** The broker account's books and open rounds. The private key is not in here. */
+const LIVE_KEY = 'quadbasket.live';
 const DAY = 86_400;
 const PREFS: Prefs = { theme: 'auto', started: false, alerts: false, background: false, startBalance: 1000 };
 
@@ -53,9 +58,34 @@ function read(): Saved {
   return { v: 1, prefs: { ...PREFS }, settings: cleanSettings(undefined), bot: freshState(PREFS.startBalance) };
 }
 
+function readLive(): LiveSaved {
+  try {
+    const x = JSON.parse(localStorage.getItem(LIVE_KEY) ?? 'null');
+    if (x?.v === 1 && typeof x.account === 'string' && x.rounds && typeof x.rounds === 'object') return { ...emptyLive(), ...x };
+  } catch { /* damaged: connect again */ }
+  return emptyLive();
+}
+
 class Store {
   prefs: Prefs;
   bot: Bot;
+  /** the same bot on a real Exness account */
+  live = new Trader(readLive(), {
+    settings: () => this.settings,
+    now: () => this.now(),
+    signal: (id) => this.signal(id),
+    save: (x) => { if (!this.gone) try { localStorage.setItem(LIVE_KEY, JSON.stringify(x)); } catch { this.say('This device is out of storage', 'loss'); } },
+    changed: () => { this.changed(); this.stayAwake(); },
+    tell: (title, text, tone) => {
+      shell.haptic(tone === 'loss' ? 'loss' : tone === 'win' ? 'win' : 'tap');
+      this.say(`${title}. ${text}`, tone);
+      if (this.prefs.alerts) shell.notify('live-' + title, title, text);
+    },
+    sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
+  });
+  /** how to reach the account again after the line was lost */
+  private broker: { api: () => Exness; keyId: string; gateway: string } | null = null;
+  private retried = 0;
   feed = new Feed();
   /** last hour of prices per pair, for the small charts */
   recent: Partial<Record<PairId, Candle[]>> = {};
@@ -64,6 +94,8 @@ class Store {
   away: Away | null = null;
   toast: { id: number; text: string; tone: 'win' | 'loss' | 'plain' } | null = null;
   tab: Tab = 'home';
+  /** a screen lying over the tabs */
+  over: Over = null;
   sheet: Sheet = null;
   private subs = new Set<() => void>();
   private frame = 0;
@@ -91,7 +123,8 @@ class Store {
       if (e.active) { this.active = true; this.power(); this.feed.nudge(); }
       this.changed();
     };
-    setInterval(() => { if (this.dirty) this.save(); this.stayAwake(); this.power(); }, 10_000);
+    setInterval(() => { if (this.dirty) this.save(); this.stayAwake(); this.power(); this.reconnectBroker(); }, 10_000);
+    setInterval(() => { if (!this.gone) void this.live.step(); }, 2000);
     addEventListener('pagehide', () => this.save());
     addEventListener('online', () => this.feed.nudge());
   }
@@ -107,6 +140,61 @@ class Store {
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.applyTheme());
     if (this.prefs.started) this.feed.start();
     this.stayAwake();
+  }
+
+  /** What the practice bot sees right now, for the broker account to act on. */
+  signal(id: PairId): { dir: 1 | -1; bar: number } | null {
+    const p = this.state.pairs[id];
+    if (!p || !p.signal || p.bars < 250 || this.catching || this.feed.status !== 'live' || this.now() - p.t > 30) return null;
+    return { dir: p.signal, bar: p.bar };
+  }
+
+  private exness(account: string, keyId: string, seed: Uint8Array, gateway: string) {
+    const api = () => new Exness({ id: keyId, seed }, account, gateway, shell.http, () => this.now());
+    this.broker = { api, keyId, gateway };
+    return api();
+  }
+
+  /** Throws with a sentence to show under the form. */
+  async connectBroker(f: { account: string; keyId: string; key: string; gateway: string }) {
+    const account = f.account.trim();
+    const keyId = f.keyId.trim();
+    if (!/^\d{3,20}$/.test(account)) throw new Error('The account number is digits only, as Exness shows it.');
+    if (!/^[A-Za-z0-9._~-]{5,100}$/.test(keyId)) throw new Error('Copy the API key ID again. It usually starts with exnsk-.');
+    const api = this.exness(account, keyId, readKey(f.key), serverAddress(f.gateway));
+    try { await this.live.connect(api, this.broker!); } catch (e) { this.broker = null; await this.live.disconnect(); throw e; }
+    if (!(await shell.secret.set(f.key.trim()))) this.say('The key could not be saved safely, so you will paste it again next time', 'loss');
+    this.feed.start();
+  }
+
+  /** After the shell is listening: sign back in to the broker account. */
+  async resumeBroker() {
+    const s = this.live.saved;
+    if (!s.account || !shell.native) return;
+    const text = await shell.secret.get();
+    try {
+      if (!text) throw new Error('no key');
+      const api = this.exness(s.account, s.keyId, readKey(text), s.gateway);
+      await this.live.connect(api, this.broker!);
+    } catch {
+      if (!this.broker) { this.live.status = 'trouble'; this.live.note = 'The private key is not on this device any more. Disconnect, then connect again.'; }
+      this.redraw();
+    }
+  }
+
+  private reconnectBroker() {
+    if (this.gone || !this.broker || this.live.status !== 'trouble' || Date.now() - this.retried < 60_000) return;
+    this.retried = Date.now();
+    void this.live.connect(this.broker.api(), this.broker).catch(() => {});
+  }
+
+  async disconnectBroker() {
+    this.broker = null;
+    await this.live.disconnect();
+    await shell.secret.clear();
+    try { localStorage.removeItem(LIVE_KEY); } catch { /* nothing stored */ }
+    this.stayAwake();
+    this.redraw();
   }
 
   subscribe(fn: () => void) { this.subs.add(fn); return () => { this.subs.delete(fn); }; }
@@ -256,7 +344,8 @@ class Store {
   private power() {
     if (!this.prefs.started) return;
     const w = nextWindow(this.now());
-    const busy = this.active || this.replaying || PAIR_IDS.some((id) => this.state.pairs[id]?.round) || (this.on && !this.state.locked && (this.settings.entry === 'nonstop' || w.from - this.now() < 120));
+    const soon = this.settings.entry === 'nonstop' || w.from - this.now() < 120;
+    const busy = this.active || this.replaying || PAIR_IDS.some((id) => this.state.pairs[id]?.round) || (this.on && !this.state.locked && soon) || (this.live.armed && !this.live.locked && soon);
     if (busy) this.feed.start(); else if (this.feed.status === 'live' && !this.catching) this.feed.stop();
   }
 
@@ -312,8 +401,10 @@ class Store {
     this.feed.stop();
     shell.background(false, '', false, 0);
     this.dirty = false;
+    this.broker = null;
+    this.live.saved.auto = false;
     try { localStorage.clear(); } catch { /* nothing stored */ }
-    location.reload();
+    void shell.secret.clear().finally(() => location.reload());
   }
 
   begin(balance: number) {
@@ -334,23 +425,28 @@ class Store {
   /** Android keeps a small silent notice while the bot runs with the screen off, and lets the phone sleep between market windows. */
   private stayAwake() {
     if (!shell.canStayAwake || this.gone) return;
-    const on = this.prefs.background && this.prefs.started && this.on;
+    const watching = this.on || this.live.armed;
+    const real = this.live.rounds;
+    const on = this.prefs.background && this.prefs.started && (watching || real.length > 0);
     const open = PAIR_IDS.filter((id) => this.state.pairs[id]?.round);
     const w = nextWindow(this.now());
-    const awake = on && (open.length > 0 || this.settings.entry === 'nonstop' || w.from - this.now() < 300);
+    const awake = on && (open.length > 0 || real.length > 0 || (watching && (this.settings.entry === 'nonstop' || w.from - this.now() < 300)));
     const wakeAt = on && !awake ? Math.floor(w.from - this.clockGap) - 180 : 0;
-    const text = !on ? '' : open.length ? open.map((id) => `${id} ${signed(this.bot.roundNow(id))}`).join('  ') : awake ? 'Watching the market' : `Sleeping until ${clock(w.from)}`;
+    const rounds = [...real.map((r) => `${this.live.real ? 'REAL' : 'Demo'} ${r.pair} ${signed(this.live.profit[r.pair] ?? 0)}`), ...open.map((id) => `${id} ${signed(this.bot.roundNow(id))}`)];
+    const text = !on ? '' : rounds.length ? rounds.join('  ') : awake ? 'Watching the market' : `Sleeping until ${clock(w.from)}`;
     const line = `${on}${awake}${wakeAt}${text}`;
     if (line === this.line) return;
     this.line = line;
     shell.background(on, text, awake, wakeAt);
   }
 
-  go(tab: Tab) { this.tab = tab; this.sheet = null; scrollTo(0, 0); document.querySelector('main')?.scrollTo(0, 0); this.redraw(); }
+  openOver(over: Over) { this.over = over; this.sheet = null; scrollTo(0, 0); document.querySelector('main')?.scrollTo(0, 0); this.redraw(); }
+  go(tab: Tab) { this.tab = tab; this.over = null; this.sheet = null; scrollTo(0, 0); document.querySelector('main')?.scrollTo(0, 0); this.redraw(); }
   show(sheet: Sheet) { this.sheet = sheet; this.redraw(); }
 }
 
 export type Tab = 'home' | 'rounds' | 'replay' | 'guide' | 'settings';
+export type Over = null | 'broker' | 'mt5';
 export type Sheet = null | { kind: 'restart' } | { kind: 'erase' } | { kind: 'close'; id: PairId } | { kind: 'legal'; page: 'privacy' | 'terms' | 'credits' } | { kind: 'round'; done: Done } | { kind: 'nonstop' };
 
 export const store = new Store();

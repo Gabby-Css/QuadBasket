@@ -164,6 +164,8 @@ class MainActivity : ComponentActivity() {
                 if (url.scheme == "https" || url.scheme == "mailto") openExternal(url)
             }
             "haptic" -> haptic(message.optString("kind"))
+            "http" -> Broker.http(this, message)
+            "secret" -> send(Broker.secret(this, message))
         }
     }
 
@@ -172,7 +174,7 @@ class MainActivity : ComponentActivity() {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, url)) }
     }
 
-    private fun send(event: JSONObject) {
+    fun send(event: JSONObject) {
         if (!ready) return
         web?.evaluateJavascript("window.qbEvent && window.qbEvent($event)", null)
     }

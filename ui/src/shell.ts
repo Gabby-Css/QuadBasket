@@ -25,8 +25,35 @@ export const shell = {
   onMt5: (_: any) => {},
 };
 
+/** Questions to the shell that get an answer back with the same number. */
+let seq = Date.now() % 1_000_000_000;
+const waiting = new Map<number, (e: any) => void>();
+function request(message: object, ms: number): Promise<any> {
+  return new Promise((resolve, reject) => {
+    if (!native) { reject(new Error('This needs the installed app')); return; }
+    const id = ++seq;
+    const timer = setTimeout(() => { waiting.delete(id); reject(new Error('no answer in time')); }, ms);
+    waiting.set(id, (e) => { clearTimeout(timer); waiting.delete(id); resolve(e); });
+    post({ ...message, id });
+  });
+}
+/** A web request made by the shell, for Exness only (its server does not accept web pages). */
+export async function http(method: string, url: string, headers: Record<string, string>, body?: string): Promise<{ status: number; body: string }> {
+  const e = await request({ type: 'http', method, url, headers, ...(body != null && { body }) }, 30_000);
+  if (e.error || !e.status) throw new Error(String(e.error || 'no answer'));
+  return { status: Number(e.status), body: String(e.body ?? '') };
+}
+/** One secret (the broker key) in the device's protected storage. */
+export const secret = {
+  set: (value: string) => request({ type: 'secret', op: 'set', value }, 15_000).then((e) => e.ok === true, () => false),
+  get: () => request({ type: 'secret', op: 'get' }, 15_000).then((e) => (e.ok === true && typeof e.value === 'string' ? (e.value as string) : null), () => null),
+  clear: () => request({ type: 'secret', op: 'clear' }, 15_000).then((e) => e.ok === true, () => false),
+};
+
 window.qbEvent = (e) => {
-  if (e?.type === 'state') {
+  if (e?.type === 'http' || e?.type === 'secret') {
+    waiting.get(e.id)?.(e);
+  } else if (e?.type === 'state') {
     if (e.notify) shell.notify = e.notify;
     shell.onState({ notify: shell.notify, active: e.active });
   } else if (typeof e?.type === 'string' && e.type.startsWith('mt5')) {

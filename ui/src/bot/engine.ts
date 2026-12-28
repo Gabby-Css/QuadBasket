@@ -9,7 +9,7 @@ import { FRIDAY_LAST, FRIDAY_OUT, gmt, newYork } from './clock';
 
 export const LEGS = 4;
 
-export type PairId = 'GBPUSD' | 'AUDUSD' | 'EURUSD' | 'USDCAD';
+export type PairId = 'GBPUSD' | 'AUDUSD' | 'EURUSD' | 'USDCAD' | 'XAUUSD';
 
 export interface PairInfo {
   id: PairId;
@@ -18,13 +18,24 @@ export interface PairInfo {
   spread: number;
   /** true when the second currency is the US dollar */
   usdQuote: boolean;
+  /** size of one pip in price */
+  pip: number;
+  /** how much of the thing one lot holds: 100,000 units of a currency, 100 ounces of gold */
+  units: number;
+  /** decimals to show in a price */
+  digits: number;
+  /** estimated overnight fee in dollars per lot per night, for buying and for selling */
+  swap: [number, number];
 }
 
+const FX = { pip: 0.0001, units: 100_000, digits: 5, swap: [6, 3] as [number, number] };
+
 export const PAIRS: Record<PairId, PairInfo> = {
-  GBPUSD: { id: 'GBPUSD', name: 'Pound / Dollar', spread: 1.3, usdQuote: true },
-  AUDUSD: { id: 'AUDUSD', name: 'Aussie / Dollar', spread: 1.2, usdQuote: true },
-  EURUSD: { id: 'EURUSD', name: 'Euro / Dollar', spread: 1.0, usdQuote: true },
-  USDCAD: { id: 'USDCAD', name: 'Dollar / Canadian', spread: 1.5, usdQuote: false },
+  GBPUSD: { id: 'GBPUSD', name: 'Pound / Dollar', spread: 1.3, usdQuote: true, ...FX },
+  AUDUSD: { id: 'AUDUSD', name: 'Aussie / Dollar', spread: 1.2, usdQuote: true, ...FX },
+  EURUSD: { id: 'EURUSD', name: 'Euro / Dollar', spread: 1.0, usdQuote: true, ...FX },
+  USDCAD: { id: 'USDCAD', name: 'Dollar / Canadian', spread: 1.5, usdQuote: false, ...FX },
+  XAUUSD: { id: 'XAUUSD', name: 'Gold / Dollar', spread: 2.5, usdQuote: true, pip: 0.1, units: 100, digits: 2, swap: [30, 5] },
 };
 export const PAIR_IDS = Object.keys(PAIRS) as PairId[];
 
@@ -60,7 +71,8 @@ export const DEFAULTS: Settings = {
   pauseAfterLoss: 60,
 };
 
-export type Reason = 'cash out' | 'max loss' | 'time limit' | 'weekend' | 'closed by you';
+/** The last two happen only on a broker account. */
+export type Reason = 'cash out' | 'max loss' | 'time limit' | 'weekend' | 'closed by you' | 'could not open all 4 trades' | 'one trade already closed';
 
 export interface Leg {
   open: number;
@@ -138,7 +150,6 @@ export interface Candle { t: number; o: number; h: number; l: number; c: number 
 export type BotEvent = { type: 'open'; round: Round } | { type: 'close'; done: Done } | { type: 'lock' };
 
 const M5 = 300;
-const PIP = 0.0001;
 const MAX_DONE = 2000;
 const K = (n: number) => 2 / (n + 1);
 
@@ -172,13 +183,13 @@ export class Bot {
 
   /** Dollars earned by one trade when price moves by 1.0 its way. */
   private per(id: PairId, lot: number, price: number) {
-    return (PAIRS[id].usdQuote ? 1 : 1 / price) * 100_000 * lot;
+    return (PAIRS[id].usdQuote ? 1 : 1 / price) * PAIRS[id].units * lot;
   }
 
   /** The price a trade would open (side 1) or close (side -1) at. */
   private side(id: PairId, mid: number, factor: number, up: boolean) {
-    const base = (PAIRS[id].spread * PIP) / 2;
-    return up ? mid - base + PAIRS[id].spread * PIP * factor : mid - base;
+    const spread = PAIRS[id].spread * PAIRS[id].pip;
+    return up ? mid - spread / 2 + spread * factor : mid - spread / 2;
   }
 
   roundTarget(r: { cash: Settings['cash']; target: number }) {
@@ -301,7 +312,7 @@ export class Bot {
       const dow = (((d + 4) % 7) + 7) % 7;
       if (dow === 0 || dow === 6) continue;
       const open = r.legs.filter((l) => l.result == null).length;
-      r.fee -= (r.dir > 0 ? 6 : 3) * r.lot * open * (dow === 3 ? 3 : 1);
+      r.fee -= PAIRS[r.pair].swap[r.dir > 0 ? 0 : 1] * r.lot * open * (dow === 3 ? 3 : 1);
     }
   }
 
@@ -348,9 +359,16 @@ export class Bot {
   }
 
   private finish(p: PairState, reason: Reason, t: number) {
-    const s = this.state;
     const r = p.round!;
     const result = Math.round(r.legs.reduce((a, l) => a + (l.result ?? 0), 0) * 100) / 100;
+    p.round = null;
+    this.book(r, result, reason, t);
+  }
+
+  /** A round is over: balance, daily limits, the rest after a loss and the total loss lock. */
+  book(r: { pair: PairId; dir: 1 | -1; opened: number }, result: number, reason: Reason, t: number): Done {
+    const s = this.state;
+    this.newDay(newYork(t).brokerDay);
     s.balance = Math.round((s.balance + result) * 100) / 100;
     s.best = Math.max(s.best, s.balance);
     s.dayPL += result;
@@ -362,12 +380,24 @@ export class Bot {
     const done: Done = { n: s.count, pair: r.pair, dir: r.dir, opened: r.opened, closed: t, result, reason, balance: s.balance };
     s.done.push(done);
     if (s.done.length > MAX_DONE) s.done.splice(0, s.done.length - MAX_DONE);
-    p.round = null;
     this.onEvent({ type: 'close', done });
+    this.checkDrop();
+    return done;
+  }
+
+  private checkDrop() {
+    const s = this.state;
     if (!s.locked && s.best - s.balance >= (s.base * this.settings.dropPct) / 100) {
       s.locked = true;
       this.onEvent({ type: 'lock' });
     }
+  }
+
+  /** For a broker account: takes the balance from the broker, and starts a new day when there is one. */
+  follow(balance: number, t: number) {
+    this.newDay(newYork(t).brokerDay);
+    this.state.balance = balance;
+    this.state.best = Math.max(this.state.best, balance);
   }
 
   unlock() {
@@ -397,7 +427,7 @@ export class Bot {
   /** Why these settings can never open a round, or ''. */
   unfit(id: PairId, price: number, factor = 1): '' | 'spread' | 'stop' {
     const c = this.settings;
-    const spread = PAIRS[id].spread * PIP * factor;
+    const spread = PAIRS[id].spread * PAIRS[id].pip * factor;
     const per = this.per(id, c.lot, price);
     if (spread * per * LEGS > 0.6 * this.roundTarget(c) + 1e-9) return 'spread';
     return c.maxLoss / LEGS / per < 3 * spread ? 'stop' : '';

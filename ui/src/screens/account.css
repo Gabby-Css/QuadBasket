@@ -21,6 +21,7 @@
 .acc-go input { width: 100%; min-height: 54px; padding: 0 14px; border: 0; border-radius: 14px; background: var(--well); color: var(--ink); font: 650 1.125rem var(--body); box-shadow: inset 0 0 0 2px var(--edge-2); }
 .acc-go input[aria-invalid='true'] { box-shadow: inset 0 0 0 2px var(--down); }
 .acc-go .main { min-height: 54px; padding: 0 30px; font-size: 1.125rem; }
+.acc-kinds { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .acc-kinds [aria-pressed='true'] { background: var(--straw); color: var(--on-straw); }
 .acc-wait { display: flex; align-items: center; gap: 10px; color: var(--dim); font-weight: 600; }
 .acc-wait i { flex: none; width: 16px; height: 16px; border-radius: 50%; border: 3px solid var(--edge-2); border-top-color: var(--straw); animation: acc-spin .9s linear infinite; }
 @keyframes acc-spin { to { transform: rotate(360deg); } }
@@ -50,7 +51,7 @@
 .acc-more > summary { min-height: 32px; } .acc-more[open] > summary { margin-bottom: 0; }
 .acc-more:not([open]) { display: block; }
 
-/* On phones and narrow windows the way in and out is through Settings */
+/* On phones and narrow windows the way in and out is through Home or Settings */
 nav .wide-only { display: none; }
 @media (min-width: 760px) {
   nav .wide-only { display: flex; margin-top: 10px; }

@@ -58,6 +58,7 @@ input int             InpServerMinusNY  = -1;          // Broker clock minus New
 
 input group "3. Safety"
 input double          InpMaxSpreadPips  = 2.0;         // Skip when the spread is wider than this (pips)
+input double          InpMaxSpreadGold  = 4.0;         // Same limit for gold (XAUUSD), where 1 pip = $0.10
 input double          InpMaxRiskPct     = 2.0;         // Max loss per round may not exceed this % of balance
 input double          InpDayLossPct     = 2.0;         // Stop for the day after losing this % of balance
 input int             InpDayLossRounds  = 2;           // Stop for the day after this many losing rounds
@@ -120,6 +121,11 @@ string Money(const double v)
 double RoundTarget()
   {
    return InpCashMode == CASH_EACH ? InpTarget * LEGS : InpTarget;
+  }
+
+bool IsGold()
+  {
+   return StringFind(_Symbol, "XAU") == 0 || StringFind(_Symbol, "GOLD") == 0;
   }
 
 double SpreadPips()
@@ -832,7 +838,7 @@ string TooExpensive(const int dir)
    double spread = SymbolInfoDouble(_Symbol, SYMBOL_ASK) - SymbolInfoDouble(_Symbol, SYMBOL_BID);
    if(per <= 0.0 || spread < 0.0)
       return "No price yet";
-   if(SpreadPips() > InpMaxSpreadPips + 1e-6)
+   if(SpreadPips() > (IsGold() ? InpMaxSpreadGold : InpMaxSpreadPips) + 1e-6)
       return StringFormat("Spread too wide: %.1f pips", SpreadPips());
    if(spread * per * LEGS > 0.6 * RoundTarget() + 1e-9)
       return "Spread eats too much of the target";
@@ -1354,15 +1360,15 @@ int OnInit()
   {
    ArrayResize(g_live, 0);
    if(InpLot <= 0.0 || InpTarget <= 0.0 || InpMaxLoss <= 0.0 || InpMaxMinutes < 1 || InpFastEMA < 1 ||
-      InpSlowEMA <= InpFastEMA || InpRSI < 2 || InpRSILevel <= 0.0 || InpRSILevel >= 50.0 || InpMaxSpreadPips <= 0.0 ||
+      InpSlowEMA <= InpFastEMA || InpRSI < 2 || InpRSILevel <= 0.0 || InpRSILevel >= 50.0 || InpMaxSpreadPips <= 0.0 || InpMaxSpreadGold <= 0.0 ||
       InpMaxRiskPct <= 0.0 || InpDayLossPct <= 0.0 || InpDayLossRounds < 1 || InpMaxDropPct <= 0.0 ||
       InpPauseAfterLoss < 0 || InpServerMinusNY > 14)
      {
       Alert("QuadBasket: one of the settings is not valid. Press Reset in the settings window.");
       return INIT_PARAMETERS_INCORRECT;
      }
-   g_pip = (_Digits == 3 || _Digits == 5) ? 10 * _Point : _Point;
-   if(_Digits != 3 && _Digits != 5)
+   g_pip = IsGold() ? 0.1 : (_Digits == 3 || _Digits == 5) ? 10 * _Point : _Point;
+   if(_Digits != 3 && _Digits != 5 && !IsGold())
       Print("QuadBasket: this strategy was only tested on forex pairs, not on ", _Symbol);
 
    g_hFast = iMA(_Symbol, InpTF, InpFastEMA, 0, MODE_EMA, PRICE_CLOSE);

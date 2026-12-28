@@ -49,6 +49,8 @@ function TerminalStart({ t, ask }: { t: Terminal; ask: (a: Ask) => void }) {
   const a = mt5.attempts[t.id];
   const [symbol, setSymbol] = useState(a?.symbol ?? 'GBPUSD');
   const ok = symbolOk(symbol);
+  // the market without the letter some account types add
+  const base = symbol.replace(/[a-z]$/, '');
   const waiting = a && !a.busy && a.ok;
   const late = waiting && Date.now() - a.at > 60_000;
   const id = 'sym-' + t.id;
@@ -61,7 +63,11 @@ function TerminalStart({ t, ask }: { t: Terminal; ask: (a: Ask) => void }) {
         </label>
         <button type="submit" class="main" disabled={!ok || a?.busy}><Icon n="power" size={20} />{a?.busy ? 'Starting…' : 'Start bot'}</button>
       </div>
-      <p id={id + '-h'} class={ok ? 'hint' : 'error'}>{ok ? 'Type it exactly as your broker shows it, for example GBPUSD or GBPUSDm.' : 'Use letters, numbers and . # + - _ only.'}</p>
+      <div class="acc-kinds" role="group" aria-label="Exness account type">
+        <span class="hint">Exness account type:</span>
+        {([['Standard', 'm'], ['Pro or Raw', '']] as const).map(([name, end]) => <button key={name} type="button" class="plain small" aria-pressed={symbol === base + end} onClick={() => setSymbol(base + end)}>{name}</button>)}
+      </div>
+      <p id={id + '-h'} class={ok ? 'hint' : 'error'}>{ok ? 'Type it exactly as your broker shows it, for example GBPUSD, GBPUSDm or XAUUSD (gold).' : 'Use letters, numbers and . # + - _ only.'}</p>
       {a?.message && <p class={`note ${a.ok ? '' : 'warn'}`} role="status">{a.message}</p>}
       {waiting && <p class="acc-wait" role="status"><i />Waiting for the robot to say hello…</p>}
       {late && <p class="hint">Nothing yet? In MetaTrader, check that the account is signed in, the market name is right and a QuadBasket panel is on the chart. If not, start it by hand below.</p>}
@@ -232,9 +238,9 @@ export function Account({ back }: { back: () => void }) {
   return (
     <div class="account">
       <header class="acc-head">
-        <button type="button" class="inline acc-back" onClick={back}><Icon n="back" size={18} />Settings</button>
-        <h1 class="page-title">Real account</h1>
-        <p class="hint">The same robot, inside MetaTrader 5 on your own broker account. Demo or real.</p>
+        <button type="button" class="inline acc-back" onClick={back}><Icon n="back" size={18} />Your broker</button>
+        <h1 class="page-title">MetaTrader 5</h1>
+        <p class="hint">The same robot, inside MetaTrader 5 on your own broker account, Exness or another. Demo or real.</p>
       </header>
       <div class="acc-cols">
         <Risk />

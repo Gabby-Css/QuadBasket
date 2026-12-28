@@ -6,6 +6,7 @@ import { useStore } from '../store';
 import { Baskets } from '../ui/baskets';
 import { Card, Spark, Switch } from '../ui/bits';
 import { Icon } from '../ui/icons';
+import { BrokerCard } from './broker';
 import { Chart } from './chart';
 
 /** What the bot is waiting for, in plain words. */
@@ -80,6 +81,8 @@ export function Home() {
         )}
       </Card>
 
+      <BrokerCard />
+
       <Card class="money">
         <div class="balance"><span>Practice balance</span><b class="num huge">{cash(s.state.balance)}</b>
           <p><span class={'num ' + tone(today)}>{signed(today)}</span> today, <span class={'num ' + tone(all)}>{signed(all)}</span> all time</p></div>
@@ -97,7 +100,7 @@ export function Home() {
               <li key={p}>
                 <div><b>{p}</b><span>{PAIRS[p].name}</span></div>
                 <Spark values={list.map((c) => c.c)} up={up} />
-                <div class="right"><b class="num">{last ? last.toFixed(5) : '…'}</b><span>{waiting(p, s)}</span></div>
+                <div class="right"><b class="num">{last ? last.toFixed(PAIRS[p].digits) : '…'}</b><span>{waiting(p, s)}</span></div>
                 <button type="button" class="market-open" aria-label={`Open ${p} chart`} onClick={() => setChart(p)} />
               </li>
             );

@@ -45,6 +45,13 @@ try {
   await page.waitForFunction(() => window.__events.some((e) => e.type === 'state' && (e.notify === 'granted' || e.notify === 'denied')));
   await page.screenshot({ path: path.join(shots, 'window.png') });
 
+  // A broker account: the app reaches Exness, nothing else, and keeps the key safe.
+  if (process.platform === 'win32') {
+    const report = await page.evaluate(fs.readFileSync(new URL('../../scripts/broker-check.js', import.meta.url), 'utf8'));
+    console.log('broker check:', report);
+    assert.equal(report, 'exness:401:true other-site-refused:true secret:true:true:true');
+  }
+
   // The robot files travel inside the app and can be copied into MetaTrader.
   assert.equal(shell.mt5, true, 'real account screen available');
   const answer = async (message, type) => {

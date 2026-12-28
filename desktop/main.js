@@ -1,9 +1,10 @@
 'use strict';
-const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, protocol, session, shell, Tray } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, protocol, safeStorage, session, shell, Tray } = require('electron');
 const fs = require('node:fs');
 const fsp = fs.promises;
 const path = require('node:path');
 const { createMt5, foldersFor } = require('./mt5');
+const { createBroker } = require('./broker');
 
 const WIN = process.platform === 'win32';
 const MAC = process.platform === 'darwin';
@@ -32,6 +33,9 @@ const notices = new Map();
 const mt5Folders = foldersFor(process.env, process.platform);
 const mt5 = mt5Folders ? createMt5({ ...mt5Folders, source: web }) : null;
 let watcher = null;
+let broker = null;
+/** A real Exness account: web requests and the key (docs/BRIDGE.md). */
+const account = () => (broker ??= createBroker({ fetch: (url, options) => net.fetch(url, options), safe: safeStorage, file: path.join(app.getPath('userData'), 'broker.bin') }));
 
 /** A file inside the bundled web folder, or null for anything that tries to leave it. */
 function bundled(name) {
@@ -113,6 +117,8 @@ const actions = {
     if (file) await saveAs(name, await fsp.readFile(file));
   },
   haptic() {},
+  async http(message) { send(await account().http(message)); },
+  secret(message) { send(account().secret(message)); },
   async mt5(message) {
     if (mt5 && Object.hasOwn(mt5Actions, message.action)) await mt5Actions[message.action](message);
   },

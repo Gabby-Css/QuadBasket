@@ -1,0 +1,503 @@
+/**
+ * The bot on a real Exness account. Same rules as practice: it takes the practice bot's signal,
+ * opens 4 trades whose stop loss and take profit stay on the Exness server, and keeps the same
+ * daily limits and loss lock in its own books.
+ *
+ * Three rules keep money safe:
+ *  1. An order is never sent twice. When an answer is lost, the account is read to see what happened.
+ *  2. It only touches trades it opened itself.
+ *  3. A real-money account opens nothing until the person has typed GO LIVE.
+ */
+import { Bot, LEGS, PAIRS, PAIR_IDS, freshState, type Block, type BotState, type Done, type PairId, type Reason, type Settings } from '../bot/engine';
+import { FRIDAY_OUT, gmt, newYork } from '../bot/clock';
+import { ExnessError, type Condition, type Deal, type Exness, type Snapshot } from './api';
+
+export interface LiveLeg {
+  id: string;
+  open: number;
+  closed?: boolean;
+  /** when the last request to close it went out */
+  asked?: number;
+}
+export interface LiveRound {
+  pair: PairId;
+  instrument: string;
+  dir: 1 | -1;
+  opened: number;
+  lot: number;
+  cash: Settings['cash'];
+  target: number;
+  maxLoss: number;
+  maxMinutes: number;
+  units: number;
+  /** trades that were already on this market, which are never ours */
+  before: string[];
+  /** orders that may have gone through */
+  sent: number;
+  legs: LiveLeg[];
+  status: 'opening' | 'open' | 'closing';
+  reason?: Reason;
+  /** how often the result was looked up without finding it all */
+  tries: number;
+}
+export interface LiveSaved {
+  v: 1;
+  account: string;
+  keyId: string;
+  gateway: string;
+  auto: boolean;
+  unlocked: boolean;
+  rounds: Partial<Record<PairId, LiveRound>>;
+  books: BotState | null;
+  seen: Partial<Record<PairId, number>>;
+  wait: Partial<Record<PairId, number>>;
+}
+export const emptyLive = (): LiveSaved => ({ v: 1, account: '', keyId: '', gateway: '', auto: false, unlocked: false, rounds: {}, books: null, seen: {}, wait: {} });
+
+export interface Hooks {
+  settings(): Settings;
+  /** seconds, on the price server's clock */
+  now(): number;
+  signal(pair: PairId): { dir: 1 | -1; bar: number } | null;
+  save(saved: LiveSaved): void;
+  changed(): void;
+  tell(title: string, text: string, tone: 'win' | 'loss' | 'plain'): void;
+  sleep(ms: number): Promise<void>;
+}
+
+export interface AccountView { name: string; demo: boolean; balance: number; equity: number; margin: number; closeOnly: boolean }
+
+/** widest spread worth trading, in pips; the same numbers as the MetaTrader robot */
+const MAX_SPREAD = (pair: PairId) => (pair === 'XAUUSD' ? 4 : 2);
+const WINDOW = 90;
+const round2 = (v: number) => Math.round(v * 100) / 100;
+
+/** The account's name for a market: plain, or with one small letter behind it (XAUUSDm on Standard). */
+export function instrumentFor(pair: PairId, names: string[]): string | undefined {
+  return names.includes(pair) ? pair : names.find((n) => n.length === pair.length + 1 && n.startsWith(pair) && /[a-z]$/.test(n));
+}
+
+export class Trader {
+  status: 'off' | 'connecting' | 'on' | 'trouble' = 'off';
+  /** the latest problem, in words */
+  note = '';
+  account: AccountView | null = null;
+  markets: Partial<Record<PairId, string>> = {};
+  /** profit of each open round right now */
+  profit: Partial<Record<PairId, number>> = {};
+  /** why a market that had a signal was passed over */
+  passed: Partial<Record<PairId, string>> = {};
+  private api: Exness | null = null;
+  private bot: Bot | null = null;
+  private conditions = new Map<string, Condition>();
+  private chain: Promise<unknown> = Promise.resolve();
+  private busy = false;
+  private last = 0;
+  private notBefore = 0;
+
+  constructor(public saved: LiveSaved, private hooks: Hooks) {}
+
+  get real() { return !!this.account && !this.account.demo; }
+  /** May it open trades at all: switched on, and on real money only after GO LIVE */
+  get armed() { return this.status === 'on' && this.saved.auto && (!this.real || this.saved.unlocked); }
+  get rounds(): LiveRound[] { return PAIR_IDS.flatMap((id) => this.saved.rounds[id] ?? []); }
+  get history(): Done[] { return this.saved.books?.done ?? []; }
+  get locked() { return !!this.saved.books?.locked; }
+
+  /** Why the daily limits, the hours and so on forbid a new round here, or ''. */
+  blocked(pair: PairId): Block | '' {
+    if (!this.bot) return '';
+    this.bot.settings = this.hooks.settings();
+    return this.bot.blocked(pair, this.hooks.now());
+  }
+
+  private persist() { this.hooks.save(this.saved); }
+  /** Everything that talks to the account runs one after the other. */
+  private run<T>(job: () => Promise<T>): Promise<T> {
+    const next = this.chain.then(async () => { this.busy = true; try { return await job(); } finally { this.busy = false; this.hooks.changed(); } });
+    this.chain = next.catch(() => {});
+    return next;
+  }
+
+  /** Reads the account through `api`. Throws with a plain sentence when it cannot be used. */
+  connect(api: Exness, login: { keyId: string; gateway: string }): Promise<void> {
+    this.status = 'connecting';
+    this.note = '';
+    this.hooks.changed();
+    return this.run(async () => {
+      try {
+        await api.connect();
+        const info = await api.info();
+        const currency = info.settings?.currency;
+        if (currency !== 'USD') throw new ExnessError(currency ? `This app trades dollar accounts only. This one is in ${currency}.` : 'Exness did not say which currency this account uses, so the app will not trade it.');
+        if (info.settings?.trade_mode === 'trading_disabled') throw new ExnessError('Trading is switched off for this account at Exness.');
+        const names = await api.instruments();
+        this.markets = {};
+        for (const id of PAIR_IDS) { const n = instrumentFor(id, names); if (n) this.markets[id] = n; }
+        if (!Object.keys(this.markets).length) throw new ExnessError('This account offers none of the markets the bot trades.');
+        const snap = await api.snapshot();
+
+        const s = this.saved;
+        const demo = info.is_demo === true; // anything unclear counts as real money
+        this.account = { name: info.account_name || `Account ${api.account}`, demo, balance: 0, equity: 0, margin: 0, closeOnly: info.settings?.account_status === 'close_only' };
+        this.read(snap);
+        // saved only now, when everything about the account has been read
+        if (s.account !== api.account) Object.assign(s, emptyLive());
+        Object.assign(s, { account: api.account, keyId: login.keyId, gateway: login.gateway });
+        this.api = api;
+        this.conditions.clear();
+        s.books ??= freshState(this.account.balance, Math.floor(this.hooks.now()));
+        this.bot = new Bot(this.hooks.settings(), s.books);
+        this.bot.onEvent = (e) => {
+          if (e.type === 'close') this.hooks.tell(e.done.result > 0 ? `Cashed out on Exness` : 'Round closed on Exness', `${e.done.pair}: ${e.done.result >= 0 ? '+' : '−'}$${Math.abs(e.done.result).toFixed(2)} (${e.done.reason})`, e.done.result > 0 ? 'win' : 'loss');
+          if (e.type === 'lock') this.hooks.tell('Real trading locked itself', 'The total loss limit was reached on your broker account.', 'loss');
+        };
+        this.status = 'on';
+        this.last = 0;
+        this.notBefore = 0;
+        this.persist();
+      } catch (e) {
+        this.status = 'trouble';
+        this.note = e instanceof Error ? e.message : 'Could not connect';
+        throw e;
+      }
+    });
+  }
+
+  /** Forgets the account. Trades that are open stay at Exness, with their stop loss and take profit. */
+  disconnect(): Promise<void> {
+    this.saved.auto = false;
+    return this.run(async () => {
+      this.api = null;
+      this.bot = null;
+      this.account = null;
+      this.markets = {};
+      this.profit = {};
+      this.passed = {};
+      this.status = 'off';
+      this.note = '';
+      Object.assign(this.saved, emptyLive());
+      this.persist();
+    });
+  }
+
+  setAuto(on: boolean) {
+    this.saved.auto = on;
+    this.passed = {};
+    // a signal that was already there when the switch went on does not count
+    if (on) for (const id of PAIR_IDS) { const sig = this.hooks.signal(id); if (sig) this.saved.seen[id] = sig.bar; }
+    this.persist();
+    this.hooks.changed();
+  }
+
+  /** Real money: only the exact words unlock it, and only for this account. */
+  unlock(words: string): boolean {
+    if (words.trim() !== 'GO LIVE') return false;
+    this.saved.unlocked = true;
+    this.persist();
+    this.hooks.changed();
+    return true;
+  }
+
+  unlockDrop() {
+    this.bot?.unlock();
+    this.persist();
+    this.hooks.changed();
+  }
+
+  closeRound(pair: PairId): Promise<void> {
+    return this.run(async () => {
+      const r = this.saved.rounds[pair];
+      if (!r || !this.api) return;
+      r.status = 'closing';
+      r.reason = 'closed by you';
+      this.persist();
+      try {
+        await this.closeLegs(r);
+        await this.hooks.sleep(1500);
+        await this.refresh();
+      } catch (e) { this.problem(e); }
+    });
+  }
+
+  /** Called every couple of seconds. Cheap when there is nothing to do. */
+  step(): Promise<void> {
+    if (this.status !== 'on' || this.busy || !this.api) return Promise.resolve();
+    const now = this.hooks.now();
+    if (now < this.notBefore) return Promise.resolve();
+    const open = this.rounds.length > 0;
+    const due = now - this.last >= (open ? 5 : 30);
+    const ready = PAIR_IDS.filter((id) => this.wants(id, now));
+    if (!due && !ready.length) return Promise.resolve();
+    return this.run(async () => {
+      try {
+        if (due || open) await this.refresh();
+        for (const id of ready) await this.tryOpen(id);
+        this.note = '';
+      } catch (e) { this.problem(e); }
+    });
+  }
+
+  private problem(e: unknown) {
+    const x = e instanceof ExnessError ? e : null;
+    this.note = e instanceof Error ? e.message : 'Something went wrong';
+    this.notBefore = this.hooks.now() + (x?.tooFast ? 60 : 10);
+    if (x && (x.code === 1000 || x.code === 1001 || x.code === 1002)) {
+      this.status = 'trouble';
+      this.hooks.tell('Exness connection stopped', this.note, 'loss');
+    }
+  }
+
+  private wants(pair: PairId, now: number): boolean {
+    const s = this.saved;
+    const bot = this.bot;
+    if (!this.armed || !bot || s.rounds[pair] || !this.markets[pair] || this.account?.closeOnly) return false;
+    if (now < (s.wait[pair] ?? 0)) return false;
+    const sig = this.hooks.signal(pair);
+    if (!sig) return false;
+    bot.settings = this.hooks.settings();
+    // Smart: one decision per 5-minute candle, only in its first minute
+    if (bot.settings.entry === 'smart' && (s.seen[pair] === sig.bar || now - sig.bar >= 60)) return false;
+    return !bot.blocked(pair, now);
+  }
+
+  private read(snap: Snapshot) {
+    const a = this.account!;
+    const balance = Number(snap.account_state?.balance);
+    if (!Number.isFinite(balance)) throw new ExnessError('Exness did not send the balance', 0, 0, true);
+    a.balance = balance;
+    a.equity = Number(snap.account_state.equity) || balance;
+    a.margin = Number(snap.account_state.used_margin) || 0;
+  }
+
+  /** Reads the account and looks after every open round. */
+  private async refresh() {
+    const api = this.api!;
+    const snap = await api.snapshot();
+    this.read(snap);
+    this.last = this.hooks.now();
+    let failed: unknown = null;
+    for (const r of this.rounds) { try { await this.manage(r, snap); } catch (e) { failed = e; } }
+    if (failed) throw failed;
+    // balance and day are only taken from the broker between rounds, so a result is never counted twice
+    if (!this.rounds.length && this.bot) {
+      this.bot.settings = this.hooks.settings();
+      this.bot.follow(this.account!.balance, this.last);
+      this.persist();
+    }
+  }
+
+  /** Finds the trades of this round among those on the account. */
+  private adopt(r: LiveRound, snap: Snapshot) {
+    const side = r.dir > 0 ? 'buy' : 'sell';
+    const mine = new Set(r.legs.map((l) => l.id));
+    const fresh = (snap.positions ?? [])
+      .filter((p) => p.instrument === r.instrument && p.state !== 'closed' && p.direction === side && Math.abs(Number(p.volume) - r.lot) < 1e-9)
+      .filter((p) => !r.before.includes(String(p.position_id)) && !mine.has(String(p.position_id)) && Math.abs(Date.parse(p.create_time) / 1000 - r.opened) < WINDOW)
+      .sort((a, b) => Date.parse(a.create_time) - Date.parse(b.create_time));
+    for (const p of fresh) if (r.legs.length < r.sent) r.legs.push({ id: String(p.position_id), open: Number(p.open_price) });
+  }
+
+  /** A trade can open and hit its target before it is ever seen: the history still has it. */
+  private adoptFromHistory(r: LiveRound, deals: Deal[]) {
+    const side = r.dir > 0 ? 'buy' : 'sell';
+    for (const d of deals) {
+      const id = String(d.position_id ?? '');
+      if (r.legs.length >= r.sent || !id || d.type !== 'open' || d.instrument !== r.instrument || d.direction !== side) continue;
+      if (Math.abs(Number(d.volume) - r.lot) > 1e-9 || Math.abs(Date.parse(d.create_time ?? '') / 1000 - r.opened) >= WINDOW) continue;
+      if (r.before.includes(id) || r.legs.some((l) => l.id === id)) continue;
+      r.legs.push({ id, open: Number(d.price), closed: true });
+    }
+  }
+
+  private per(r: LiveRound, price: number) {
+    return (PAIRS[r.pair].usdQuote ? 1 : 1 / price) * r.units * r.lot;
+  }
+
+  private async manage(r: LiveRound, snap: Snapshot) {
+    const now = this.hooks.now();
+    if (r.status !== 'open') this.adopt(r, snap);
+    if (r.status === 'opening') {
+      // the app closed or the line dropped while the trades were going out
+      if (r.legs.length === LEGS) r.status = 'open';
+      else { r.status = 'closing'; r.reason = 'could not open all 4 trades'; }
+    }
+    const here = new Map((snap.positions ?? []).filter((p) => p.state !== 'closed').map((p) => [String(p.position_id), p]));
+    for (const l of r.legs) if (!l.closed && !here.has(l.id)) l.closed = true;
+    const open = r.legs.filter((l) => !l.closed);
+
+    if (r.status === 'open' && open.length) {
+      const ny = newYork(now);
+      if (r.cash === 'total' && open.length < r.legs.length) { r.status = 'closing'; r.reason = 'one trade already closed'; }
+      else if (now - r.opened >= r.maxMinutes * 60) { r.status = 'closing'; r.reason = 'time limit'; }
+      else if ((ny.dow === 5 && (ny.minute >= 1005 || gmt(now) >= FRIDAY_OUT)) || ny.dow === 6) { r.status = 'closing'; r.reason = 'weekend'; }
+    }
+    if (open.length) {
+      try {
+        const q = await this.api!.quote(r.instrument);
+        const out = r.dir > 0 ? q.bid : q.ask;
+        const net = open.reduce((a, l) => {
+          const p = here.get(l.id)!;
+          return a + (out - l.open) * r.dir * this.per(r, out) - Math.abs(Number(p.commission) || 0) + (Number(p.swap) || 0);
+        }, 0);
+        this.profit[r.pair] = round2(net);
+        if (r.status === 'open' && r.cash === 'total') {
+          if (net >= r.target) { r.status = 'closing'; r.reason = 'cash out'; }
+          else if (net <= -r.maxLoss) { r.status = 'closing'; r.reason = 'max loss'; }
+        }
+      } catch (e) {
+        // the number on screen can wait; the stop loss and take profit are with Exness
+        if (e instanceof ExnessError && e.tooFast) throw e;
+      }
+    }
+    this.persist();
+    if (r.status === 'closing' && open.length) await this.closeLegs(r);
+    // a late order can still turn into a trade: give it its time before counting the round
+    if (r.legs.every((l) => l.closed) && (r.legs.length >= r.sent || now - r.opened >= WINDOW)) await this.finish(r);
+  }
+
+  private async closeLegs(r: LiveRound) {
+    let failed: unknown = null;
+    for (const l of r.legs) {
+      if (l.closed || this.hooks.now() - (l.asked ?? 0) < 8) continue;
+      l.asked = this.hooks.now();
+      try { await this.api!.close(l.id); } catch (e) {
+        if (e instanceof ExnessError && e.code === 3013) l.closed = true;
+        else { l.asked = 0; failed = e; }
+      }
+    }
+    this.persist();
+    if (failed) throw failed;
+  }
+
+  /** Adds up what Exness says the trades made and puts the round in the books. */
+  private async finish(r: LiveRound) {
+    const now = this.hooks.now();
+    const deals = r.sent ? await this.api!.deals(r.opened - 30) : [];
+    this.adoptFromHistory(r, deals);
+    let total = 0;
+    let missing = 0;
+    for (const l of r.legs) {
+      const mine = deals.filter((d) => String(d.position_id) === l.id);
+      if (!mine.some((d) => d.type === 'close')) missing++;
+      for (const d of mine) total += (Number(d.profit?.amount) || 0) - Math.abs(Number(d.commission) || 0);
+    }
+    // the history can be a little behind
+    if (missing && r.tries < 6) { r.tries++; this.persist(); return; }
+    delete this.saved.rounds[r.pair];
+    delete this.profit[r.pair];
+    this.saved.wait[r.pair] = now + (r.legs.length ? 60 : 300);
+    if (r.legs.length && this.bot) {
+      const result = round2(total);
+      this.bot.settings = this.hooks.settings();
+      this.bot.follow(round2(this.account!.balance - result), now);
+      this.bot.book(r, result, r.reason ?? (result > 0 ? 'cash out' : 'max loss'), Math.floor(now));
+      if (missing) this.hooks.tell('Check this result', `Exness has not reported every trade of the ${r.pair} round yet. Look at its history.`, 'plain');
+    }
+    this.persist();
+  }
+
+  private pass(pair: PairId, why: string) {
+    this.passed[pair] = why;
+    this.saved.wait[pair] = this.hooks.now() + 30;
+  }
+
+  /** Waits until Exness says what became of an order. */
+  private async settled(id: string | number) {
+    for (let i = 0; i < 10; i++) {
+      try {
+        const op = await this.api!.operation(id);
+        if (op.status === 'confirmed') return;
+        if (op.status === 'rejected' || op.status === 'failed') throw new ExnessError(op.error_message ? `Exness refused the trade: ${op.error_message.slice(0, 120)}` : 'Exness refused the trade', op.error_code ?? 6001);
+      } catch (e) {
+        if (!(e instanceof ExnessError) || e.code !== 3014) throw e;
+      }
+      await this.hooks.sleep(400);
+    }
+    throw new ExnessError('Exness has not confirmed the trade', 0, 0, true);
+  }
+
+  private async tryOpen(pair: PairId) {
+    const now = this.hooks.now();
+    if (!this.wants(pair, now)) return;
+    const api = this.api!;
+    const s = this.hooks.settings();
+    const sig = this.hooks.signal(pair)!;
+    const name = this.markets[pair]!;
+    this.saved.seen[pair] = sig.bar;
+    delete this.passed[pair];
+
+    let cond = this.conditions.get(name);
+    if (!cond) this.conditions.set(name, (cond = await api.condition(name)));
+    if (cond.trade_mode === 'trading_disabled') return this.pass(pair, 'Exness has switched this market off');
+    const units = Number(cond.contract_size);
+    const step = Number(cond.volume_step) || 0.01;
+    const min = Number(cond.volume_min) || 0.01;
+    const max = Number(cond.volume_max) || Infinity;
+    if (!(units > 0)) return this.pass(pair, 'Exness did not say how big one lot is');
+    if (s.lot < min - 1e-9 || s.lot > max + 1e-9 || Math.abs(s.lot / step - Math.round(s.lot / step)) > 1e-6) return this.pass(pair, `This account needs a trade size from ${min}, in steps of ${step}`);
+
+    const snap = await api.snapshot();
+    this.read(snap);
+    const before = (snap.positions ?? []).filter((p) => p.instrument === name && p.state !== 'closed').map((p) => String(p.position_id));
+    if (before.length) return this.pass(pair, `Another trade is already open on ${name}, so the bot waits`);
+    if (this.account!.equity - this.account!.margin <= 0) return this.pass(pair, 'No free money on the account');
+
+    const { bid, ask } = await api.quote(name);
+    const info = PAIRS[pair];
+    const spread = ask - bid;
+    const per = (info.usdQuote ? 1 : 1 / ask) * units * s.lot;
+    const roundTarget = s.cash === 'each' ? s.target * LEGS : s.target;
+    const stop = s.maxLoss / LEGS / per;
+    const gain = roundTarget / LEGS / per;
+    if (spread / info.pip > MAX_SPREAD(pair) + 1e-6) return this.pass(pair, `Spread too wide: ${(spread / info.pip).toFixed(1)} pips`);
+    if (spread * per * LEGS > 0.6 * roundTarget + 1e-9) return this.pass(pair, 'The spread would eat most of the target');
+    if (stop < 3 * spread) return this.pass(pair, 'Max loss is too small for this trade size');
+
+    const dir = sig.dir;
+    const scale = 10 ** (cond.point_digits ?? info.digits);
+    // rounded so that a stop never loses more and a target never earns less than asked
+    const tick = (x: number) => ((dir > 0 ? Math.ceil(x * scale - 1e-6) : Math.floor(x * scale + 1e-6)) / scale).toFixed(cond!.point_digits ?? info.digits);
+    const entry = dir > 0 ? ask : bid;
+    const order = { instrument: name, side: (dir > 0 ? 'buy' : 'sell') as 'buy' | 'sell', volume: s.lot.toFixed(2), stop_loss_price: tick(entry - dir * stop), take_profit_price: tick(entry + dir * gain), comment: 'QuadBasket' };
+    // the switch may have been turned off while the price was coming
+    if (!this.armed) return;
+
+    const r: LiveRound = { pair, instrument: name, dir, opened: Math.floor(this.hooks.now()), lot: s.lot, cash: s.cash, target: roundTarget, maxLoss: s.maxLoss, maxMinutes: s.maxMinutes, units, before, sent: 0, legs: [], status: 'opening', tries: 0 };
+    this.saved.rounds[pair] = r;
+    let failed: unknown = null;
+    for (let i = 0; i < LEGS && !failed; i++) {
+      r.sent++;
+      this.persist(); // written down before it leaves, so nothing can be forgotten
+      let accepted = false;
+      try {
+        const ack = await api.open(order);
+        accepted = true;
+        if (ack.operation_id != null) await this.settled(ack.operation_id);
+      } catch (e) {
+        failed = e;
+        // refused for certain: there is no trade to look for
+        if (e instanceof ExnessError && !e.unsure && (!accepted || e.code >= 4000)) r.sent--;
+      }
+    }
+    for (let i = 0; i < 4; i++) {
+      this.adopt(r, await api.snapshot());
+      if (r.legs.length >= r.sent) break;
+      await this.hooks.sleep(700);
+    }
+    if (!failed && r.legs.length === LEGS) {
+      r.status = 'open';
+      this.persist();
+      this.hooks.tell('Round opened on Exness', `4 ${order.side} trades on ${name}${this.real ? ' with real money' : ' (demo)'}.`, 'plain');
+      return;
+    }
+    r.status = 'closing';
+    r.reason = 'could not open all 4 trades';
+    const why = failed instanceof Error ? failed.message : 'Not all 4 trades showed up';
+    this.pass(pair, why);
+    this.hooks.tell('Could not open all 4 trades', `${why}. Closing what did open.`, 'loss');
+    if (!r.sent) { delete this.saved.rounds[pair]; this.saved.wait[pair] = this.hooks.now() + 300; }
+    else await this.closeLegs(r);
+    this.persist();
+  }
+}

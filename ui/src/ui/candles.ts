@@ -75,10 +75,10 @@ export function indexAt(list: Candle[], t: number) {
 export function roundLevels(r: Round, spreadX: number, target: number) {
   const open = r.legs.filter((l) => l.result == null);
   if (!open.length) return null;
-  const spread = PAIRS[r.pair].spread * 0.0001;
+  const spread = PAIRS[r.pair].spread * PAIRS[r.pair].pip;
   // chart price + shift = price the trade would close at
   const shift = -spread / 2 + (r.dir < 0 ? spread * spreadX : 0);
-  const units = 100_000 * r.lot;
+  const units = PAIRS[r.pair].units * r.lot;
   const fee = r.fee / open.length;
   const entry = open[0].open;
   const at = (need: number) => (PAIRS[r.pair].usdQuote ? entry + (r.dir * need) / units - shift : (entry - shift) / (1 - (r.dir * need) / units));

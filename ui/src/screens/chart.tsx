@@ -17,11 +17,12 @@ type Levels = ReturnType<typeof roundLevels>;
 interface Mark { t: number; dir: 1 | -1; result?: number }
 interface View { key: object; size: number; list: Candle[]; fast: number[]; slow: number[]; power: number[]; marks: Mark[]; levels: Levels }
 
-const price = (v: number) => v.toFixed(5);
+const priceOf = (id: PairId) => (v: number) => v.toFixed(PAIRS[id].digits);
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 /** Everything that talks to the chart library. */
-function painter(el: HTMLElement, point: (i: number | null) => void) {
+function painter(el: HTMLElement, id: PairId, point: (i: number | null) => void) {
+  const price = priceOf(id);
   // Canvas text does not follow the page's text size by itself
   const text = Math.round((parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) * 0.75);
   const chart = createChart(el, {
@@ -33,7 +34,7 @@ function painter(el: HTMLElement, point: (i: number | null) => void) {
   });
   let want: number[] = [];
   const candles = chart.addSeries(CandlestickSeries, {
-    priceFormat: { type: 'custom', formatter: price, minMove: 0.00001 },
+    priceFormat: { type: 'custom', formatter: price, minMove: 10 ** -PAIRS[id].digits },
     // the round's three lines must stay on screen
     autoscaleInfoProvider: (auto: () => { priceRange: { minValue: number; maxValue: number } | null } | null) => {
       const a = auto();
@@ -171,6 +172,7 @@ function painter(el: HTMLElement, point: (i: number | null) => void) {
 }
 
 export function Chart({ id, close }: { id: PairId; close: () => void }) {
+  const price = priceOf(id);
   const s = useStore();
   const [size, setSize] = useState(300);
   const [past, setPast] = useState<{ size: number; list: Candle[] } | null>(null);
@@ -191,7 +193,7 @@ export function Chart({ id, close }: { id: PairId; close: () => void }) {
     const back = window.qbBack;
     d.showModal();
     window.qbBack = () => { close(); return true; }; // the Android back button
-    paint.current = painter(stage.current!, setAt);
+    paint.current = painter(stage.current!, id, setAt);
     const watch = new MutationObserver(() => paint.current?.theme());
     watch.observe(document.documentElement, { attributeFilter: ['data-theme'] });
     return () => {

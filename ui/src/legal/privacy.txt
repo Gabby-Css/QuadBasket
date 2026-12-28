@@ -5,8 +5,11 @@ Last changed: 28 December 2026
 # What is stored
 Your settings, practice balance and finished rounds are saved only on this device. There is no account, no sign-up, no advertising and no tracking.
 
+# Your Exness account (only if you connect one)
+The app keeps your account number, API key ID and server address on your device. The private key is kept in the protected storage of the device (Android Keystore, iPhone Keychain, Windows data protection). The app sends signed requests straight from your device to Exness to read the account and to open and close trades. Nothing goes to us. Exness can see your internet address and everything done with your key, under its own privacy policy. Disconnecting, or erasing everything, removes the key from the device. To switch the key off for good, delete it in Exness.
+
 # MetaTrader 5 (Windows only)
-If you use Real account, the app reads small files the robot writes on your computer: account number, broker name, balance, open and finished rounds. They stay on your computer. The app never reads or stores your password.
+If you use the MetaTrader 5 screen, the app reads small files the robot writes on your computer: account number, broker name, balance, open and finished rounds. They stay on your computer. The app never reads or stores your password.
 
 # What goes over the internet
 To show prices, the app connects to the public price server of Deriv (api.derivws.com). Like every website, that server can see your internet address (IP) and which currency pairs are asked for. The app sends no name, no email and no results. Deriv has its own privacy policy. QuadBasket is not made by Deriv and is not connected to it.
@@ -17,7 +20,7 @@ Links you tap (help page, releases) open in your browser on GitHub.
 Notifications: only if you switch on Alerts. On Android, "keep running" uses a silent notice, a short vibration, and keeps the phone from sleeping fully while it is on.
 
 # Deleting your data
-Settings, then "Erase everything from this device", removes all of it. Uninstalling the app does too. Because nothing is stored anywhere else, there is nothing for us to delete or hand over.
+Settings, then "Erase everything from this device", removes all of it. Uninstalling the app does too. We store nothing ourselves, so there is nothing for us to delete or hand over. What your broker holds is between you and your broker.
 
 # Children
 The app is meant for people aged 18 or older.

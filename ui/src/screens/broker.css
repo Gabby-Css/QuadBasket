@@ -1,0 +1,16 @@
+/* The broker screen. Shares the frame of the MetaTrader screen (account.css). */
+.br-form, .br-lock { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.field label { font-weight: 600; }
+.field > div { display: flex; gap: 8px; align-items: stretch; }
+.field input { flex: 1; min-width: 0; min-height: 52px; padding: 0 14px; border: 0; border-radius: 14px; background: var(--well); color: var(--ink); font: 600 1rem var(--body); box-shadow: inset 0 0 0 2px var(--edge-2); }
+.field input::placeholder { color: var(--dim); font-weight: 400; opacity: .8; }
+.br-round { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 14px; align-items: center; }
+.br-round + .br-round { border-top: 1px solid var(--edge); padding-top: 14px; }
+.br-round h3 .hint { font: 400 .875rem var(--body); letter-spacing: 0; }
+.br-round .plain { grid-column: 1 / -1; }
+.per li b { white-space: nowrap; } .per li { gap: 12px; } .per li span { text-align: right; }
+.note > button { margin-top: 10px; background: var(--card); }
+.br-home { padding-block: 6px; }
+.account .acc-account .acc-money { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.account .acc-account .acc-money dd { font-size: 1.6rem; }

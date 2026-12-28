@@ -20,7 +20,7 @@ export const GUIDE: Chapter[] = [
   {
     id: 'what', title: 'What this app is', blurb: 'The idea in one minute',
     blocks: [
-      { p: 'QuadBasket is a **practice trading robot**. It watches real currency prices and trades pretend money by itself, and needs only the internet. The app never holds or moves real money. On a Windows computer it can also run the same robot inside MetaTrader 5 on your own broker account.' },
+      { p: 'QuadBasket is a **practice trading robot**. It watches real currency prices and trades pretend money by itself, and needs only the internet. It starts with pretend money. If you choose to, you can connect your own Exness account and it trades that too, or run the same robot inside MetaTrader 5 on a Windows computer. The app never holds your money and cannot withdraw it.' },
       { p: 'Picture **4 empty baskets**. The robot opens 4 trades at the same moment, one for each basket. We call that **one round**. Each basket slowly fills up to $1. When they are full, the robot cashes out, empties the baskets and waits for the next good moment.' },
       { shot: 'home', alt: 'The Home screen with four baskets filling up' },
       { note: 'Some rounds lose. That is normal. A losing round is cut off at $12, so one bad round can wipe out several good ones. No robot wins every time, and anyone who promises that is not telling you the truth.', tone: 'warn' },
@@ -186,7 +186,32 @@ export const GUIDE: Chapter[] = [
     ],
   },
   {
-    id: 'mt5', title: 'Trade on your broker account', blurb: 'Windows, MetaTrader 5 and the Start bot button',
+    id: 'exness', title: 'Connect your Exness account', blurb: 'The robot trades it from your phone or PC',
+    blocks: [
+      { p: 'The app can trade an Exness account by itself, with no MetaTrader and no computer. **Start with a demo account.**' },
+      { note: 'You need an account on the **Exness platform**, in US dollars, and a verified Exness profile. MT4 and MT5 accounts do not work this way: for MT5 see the next chapter.', tone: 'warn' },
+      { steps: [
+        'In your Exness Personal Area, create a **demo** account on the **Exness platform**, in USD, with **$1,000** or more.',
+        'Open **API Management** and choose **Create API key**.',
+        'Set Trading to **Full access** and pick that demo account.',
+        'Copy the **API key** (starts with exnsk-), the **private key** (shown once) and **DNS Hostname (Main)**.',
+        'In QuadBasket tap **Connect your broker**, paste them with your account number and tap **Connect**.',
+        'Check the **DEMO** label and your balance, then switch on **Trade by itself**.',
+      ] },
+      { shot: 'exness', alt: 'A demo account with trades open' },
+      { h: 'What happens then' },
+      { list: [
+        'The robot waits for the same signal as in practice, then opens **4 trades** on your account. Each has its **stop loss and take profit at Exness**.',
+        '**Keep the app running and the device online.** On iPhone it must stay open on screen. If the app stops, the stop loss and take profit still work, but the time limit and the Friday close do not.',
+        '**Close now** ends a round at once.',
+        'Your **private key** is kept in the protected storage of your device and is sent to nobody. Guard it like a password. If the device is lost, delete the key under API Management.',
+        'Connect **one device only**, and do not run the MetaTrader robot on the same account.',
+      ] },
+      { note: 'On a real-money account nothing is opened until you type **GO LIVE**. Please read “Before you think about real money” first.', tone: 'warn' },
+    ],
+  },
+  {
+    id: 'mt5', title: 'Trade through MetaTrader 5', blurb: 'Windows and the Start bot button',
     blocks: [
       { p: 'MetaTrader 5 (MT5) is a free program that many brokers use. QuadBasket can put the same robot inside it and start it for you. **Start with a demo account**: it has pretend money but behaves like the real thing.' },
       { note: 'This needs a Windows computer that stays switched on and online. A phone alone cannot trade on your account.', tone: 'warn' },
@@ -194,8 +219,8 @@ export const GUIDE: Chapter[] = [
         'Get MetaTrader 5 from your broker’s website, or from metatrader5.com, install it and open it once.',
         'In MT5 click **File → Open an Account**, choose your broker and pick a **demo account**. Choose the type called **Hedge** or **Hedging**, with **$1,000** or more. Let MT5 save the password.',
         '**Close MetaTrader 5** completely.',
-        'Open QuadBasket on the computer. Go to **Settings → Real account (MetaTrader 5)**. On a wide window it is also in the menu on the left.',
-        'Type the market name exactly as your broker shows it. Usually **GBPUSD**; some brokers add letters, like GBPUSDm.',
+        'Open QuadBasket on the computer. Go to **Settings → MetaTrader 5**.',
+        'Type the market name exactly as your broker shows it. Usually **GBPUSD**; some add letters. At Exness a Standard account uses **GBPUSDm**.',
         'Press **Start bot** and confirm. MT5 opens with the robot already on a chart and automatic trading switched on.',
         'Wait a minute. QuadBasket shows your account with a **DEMO** or **REAL** label, the balance and what the robot is waiting for.',
       ] },
@@ -211,7 +236,7 @@ export const GUIDE: Chapter[] = [
       ] },
       { h: 'If Start bot does not work: by hand' },
       { steps: [
-        'In **Real account** choose **Start it by hand instead** and press **Add robot to MetaTrader**.',
+        'On the **MetaTrader 5** screen choose **Start it by hand instead** and press **Add robot to MetaTrader**.',
         'Open MT5. In the menu click **View → Navigator**. Right-click **Expert Advisors** and choose **Refresh**.',
         'Open a **GBPUSD** chart and drag **QuadBasket** onto it. Tick **Allow Algo Trading** and click **OK**.',
         'Click the **Algo Trading** button at the top so that it turns green.',

@@ -1,9 +1,12 @@
 Last changed: 28 December 2026
 
 # Practice first
-QuadBasket is a learning tool. The app starts in practice mode and trades pretend money there. It never holds or moves real money.
+QuadBasket is a learning tool. The app starts in practice mode and trades pretend money there. It never holds your money and cannot deposit or withdraw it.
 
-# Your own broker account (Windows only)
+# Your Exness account
+If you connect an account with your own API key, the app places and closes trades on it for you, from your device, while you have switched that on. On a real-money account it opens nothing until you type GO LIVE. You are responsible for your key and for every trade made with it, and Exness's API terms apply to you. Orders can fail, prices can jump past a stop loss, and the app can be stopped by your device or a lost connection. Check your account in Exness yourself. QuadBasket is not made by Exness and is not connected to it.
+
+# MetaTrader 5 (Windows only)
 You may run the QuadBasket robot inside your broker's MetaTrader 5, started from the Windows app. The robot, inside MetaTrader, places the trades. The app can start it, show what it does, pause it and close its trades. It never sees your password. On a real-money account the robot places no trades until you unlock it yourself in MetaTrader. Closing the app does not stop the robot: stop it in MetaTrader.
 
 # Not advice
@@ -13,7 +16,7 @@ Nothing in the app, the guide or the MetaTrader file is financial advice or a su
 Results from tests, replays and practice do not show what will happen in the future. In our test of the most recent years (EURUSD, May 2020 to 2025) the robot only broke even. Practice results leave out things that happen in real trading, such as slow orders, price jumps and different broker fees.
 
 # Real money
-The MetaTrader 5 robot can trade on a real account if you unlock it yourself. That is your own decision and your own risk. Trading currencies with borrowed money (leverage) can lose everything you put in, quickly. Only use money you can afford to lose, and check that trading is allowed where you live and that your broker is licensed.
+The app and the MetaTrader 5 robot can trade on a real account if you unlock that yourself. That is your own decision and your own risk. Trading currencies with borrowed money (leverage) can lose everything you put in, quickly. Only use money you can afford to lose, and check that trading is allowed where you live and that your broker is licensed.
 
 # As it is
 The app is free and comes as it is, without a guarantee that it is free of errors or always available. As far as the law allows, the makers are not responsible for losses from using it. Rights that the law gives you and that cannot be given up stay yours.

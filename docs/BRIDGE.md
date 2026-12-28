@@ -1,7 +1,7 @@
 # How the shared screen talks to each device
 
 The app is one web UI (`ui/`, built to `ui/dist`, relative paths, entry `index.html`). Each shell shows it full screen and gives it a small bridge.
-All trading logic, storage (localStorage) and the price connection (WebSocket to `wss://api.derivws.com`) live in the UI. Shells hold no trading logic.
+All trading logic, storage (localStorage) and the price connection (WebSocket to `wss://api.derivws.com`) live in the UI, and so does the Exness account: the UI signs each request, the shell only carries it. Shells hold no trading logic.
 
 ## Before any UI script runs, the shell injects
 `window.QB_SHELL = { platform: "android" | "ios" | "windows" | "mac" | "linux", version: "1.0.0" }`
@@ -20,6 +20,8 @@ All trading logic, storage (localStorage) and the price connection (WebSocket to
 | `save` | `name`, `mime`, `text` | text file: Android share sheet via FileProvider (cache/exports), iOS share sheet, desktop save dialog |
 | `copyAsset` | `path` (inside the bundled web folder), `name`, `mime` | same as `save`, but for a bundled file such as the PDF guide or the .mq5 file |
 | `haptic` | `kind`: "tap" "win" "loss" | short vibration, ignored on desktop |
+| `http` | `id`, `method` GET/POST/DELETE, `url`, `headers`, `body?` | make the request and answer with an `http` event. Only https to `*.exness.com` or `*.exness-api.com`, only `EXN-*` and `Content-Type` headers, redirects never followed. Exness does not accept requests from web pages, which is why the shell does it |
+| `secret` | `id`, `op` "set" "get" "clear", `value?` | keep one secret (the broker key) in protected storage: Android Keystore, iOS Keychain, Windows DPAPI. Answer with a `secret` event |
 
 ## shell -> UI
 `window.qbEvent && window.qbEvent(obj)` with one object:
@@ -28,6 +30,8 @@ All trading logic, storage (localStorage) and the price connection (WebSocket to
 |---|---|---|
 | `state` | `notify`: "granted" "denied" "ask", `active` bool | after `ready`, after `askNotify`, when the app comes to front (`active:true`) or goes away (`active:false`) |
 | `insets` | `top`,`bottom`,`left`,`right` in CSS px | Android only, whenever they change (iOS uses env(safe-area-inset-*)) |
+| `http` | `id`, `status`, `body`, or `error` | the answer to an `http` call |
+| `secret` | `id`, `ok` bool, `value?` | the answer to a `secret` call |
 
 Android back button: call `window.qbBack && window.qbBack()`; if it does not return `true`, move the app to the background.
 

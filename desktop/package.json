@@ -19,6 +19,7 @@
       "main.js",
       "preload.js",
       "mt5.js",
+      "broker.js",
       "tray.png",
       "web/**/*",
       "!node_modules/**/*"

@@ -12,6 +12,7 @@ function begin() {
   render(<App />, root);
   root.dataset.ready = '1';
   ready();
+  void store.resumeBroker();
 }
 // In a browser two open tabs would overwrite each other's results, so only the first one runs.
 if (!native && navigator.locks) {

@@ -142,7 +142,7 @@ jobs:
         run: ./scripts/test-setup.ps1
       - name: Drive the installed app
         timeout-minutes: 8
-        run: cd desktop && node --test test/mt5.test.mjs && QB_EXPECT_EX5=1 MSYS_NO_PATHCONV=1 node test/smoke.mjs 'C:\QuadBasket Test\QuadBasket.exe'
+        run: cd desktop && node --test test/mt5.test.mjs test/broker.test.mjs && QB_EXPECT_EX5=1 MSYS_NO_PATHCONV=1 node test/smoke.mjs 'C:\QuadBasket Test\QuadBasket.exe'
       - name: Keep the screenshots on a side branch
         if: always()
         run: bash scripts/ci-shots.sh shots-windows desktop/test/shots

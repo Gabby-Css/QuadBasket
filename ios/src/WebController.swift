@@ -105,12 +105,21 @@ final class WebController: UIViewController, WKScriptMessageHandler, WKNavigatio
             }
         case "haptic":
             haptic(string("kind"))
+        case "http":
+            Broker.http(object) { [weak self] answer in self?.send(answer) }
+        case "secret":
+            send(Broker.secret(object))
         default:
             break // "background" does not apply on iOS
         }
     }
 
     // MARK: app -> page
+
+    private func send(_ event: [String: Any]) {
+        guard ready else { return }
+        web.evaluateJavaScript("window.qbEvent && window.qbEvent(\(WebController.json(event)))", completionHandler: nil)
+    }
 
     private static func json(_ value: Any) -> String {
         // Wrapped in an array because older systems only serialise arrays and objects.
@@ -231,9 +240,22 @@ final class WebController: UIViewController, WKScriptMessageHandler, WKNavigatio
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
             let probe = "[document.querySelector('#app')?.getAttribute('data-ready'), window.QB_SHELL?.platform, document.title].join('|')"
             webView.evaluateJavaScript(probe) { result, _ in
-                let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-                try? String(describing: result ?? "none")
-                    .write(to: folder.appendingPathComponent("smoke.txt"), atomically: true, encoding: .utf8)
+                var report = String(describing: result ?? "none")
+                let write = {
+                    let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                    try? report.write(to: folder.appendingPathComponent("smoke.txt"), atomically: true, encoding: .utf8)
+                }
+                // scripts/broker-check.js, handed in by the test
+                guard let check = ProcessInfo.processInfo.environment["QB_CHECK"] else { return write() }
+                let code = "return await " + check.replacingOccurrences(of: "(?m)^//.*$", with: "", options: .regularExpression)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                webView.callAsyncJavaScript(code, arguments: [:], in: nil, in: .page) { outcome in
+                    switch outcome {
+                    case .success(let value): report += "|" + String(describing: value)
+                    case .failure(let error): report += "|" + error.localizedDescription
+                    }
+                    write()
+                }
             }
         }
     }
