@@ -27,8 +27,10 @@ MT5 robot in a simulated broker, 0.01 lot, spread and estimated overnight fees i
 |---|---|---|---|
 | 3 markets, 2005 to May 2020 | 561 | 70% | +$442 |
 | EURUSD, May 2020 to 2025 | 72 | 53% | +$0.28 |
+| 3 markets, 330 days to December 2026 (app replay) | 33 | 55% | −$28 |
+| Gold alone, same 330 days (app replay) | 20 | 80% | +$16 |
 
-It does not win every time, and recent years were flat. This is a learning tool, not financial advice.
+It does not win every time, and recent years were flat. 20 gold rounds are far too few to prove anything. This is a learning tool, not financial advice.
 
 ## How it is built
 

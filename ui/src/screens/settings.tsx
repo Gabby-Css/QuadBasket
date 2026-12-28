@@ -16,7 +16,8 @@ export function SettingsPage() {
   const s = useStore();
   const c = s.settings;
   const set = s.setSettings.bind(s);
-  const unfit = c.pairs.map((id) => s.bot.unfit(id, PRICE[id])).find(Boolean);
+  const bad = c.pairs.find((id) => s.bot.unfit(id, PRICE[id]));
+  const unfit = bad && s.bot.unfit(bad, PRICE[bad]);
   const hours = (m: number) => (m % 60 ? `${Math.floor(m / 60)} h 30` : `${m / 60} h`);
   return (
     <div class="page">
@@ -32,7 +33,7 @@ export function SettingsPage() {
         <Step label="Max loss per round" value={c.maxLoss} limits={LIMITS.maxLoss} show={(v) => cash(v, 0)} set={(maxLoss) => set({ maxLoss })} />
         <Step label="Trade size" hint="Bigger trades fill the baskets faster, but the spread eats more of each win" value={c.lot} limits={LIMITS.lot} show={(v) => v.toFixed(2)} set={(lot) => set({ lot })} />
         <Step label="Close after" value={c.maxMinutes} limits={LIMITS.maxMinutes} show={hours} set={(maxMinutes) => set({ maxMinutes })} />
-        {unfit && <p class="note warn" role="status">{unfit === 'spread' ? 'The bot cannot trade like this: the spread would eat most of the profit. Choose a smaller trade size or a higher target.' : 'The bot cannot trade like this: the max loss is too small for this trade size.'}</p>}
+        {unfit && <p class="note warn" role="status">{unfit === 'spread' ? `The bot cannot trade ${bad} like this: the spread would eat most of the profit. ${bad === 'XAUUSD' && c.cash === 'total' ? 'Gold needs “Each trade”.' : 'Choose a smaller trade size or a higher target.'}` : `The bot cannot trade ${bad} like this: the max loss is too small for this trade size.`}</p>}
       </Card>
       <Card title="Markets">
         {PAIR_IDS.map((id) => <Switch key={id} id={'m-' + id} label={`${id}, ${PAIRS[id].name}`} hint={KNOWN[id]} on={c.pairs.includes(id)}

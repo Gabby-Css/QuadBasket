@@ -407,4 +407,71 @@ describe('a round on the account', () => {
     await r.step();
     expect(r.m.orders[0].price).toBe('1.10005');
   });
+
+  test('a pause while the price is on its way sends nothing', async () => {
+    const r = await rig();
+    const http = r.m.http;
+    r.m.http = async (method, url, h, b) => { const x = await http(method, url, h, b); if (url.includes('/candles')) r.clock.t += 30; return x; };
+    await r.connect();
+    r.trader.setAuto(true);
+    await r.step();
+    expect(r.m.orders.length).toBe(0);
+  });
+  test('an open-trades list missing while money is held is not read as “all closed”', async () => {
+    const r = await rig();
+    const http = r.m.http;
+    let cut = false;
+    r.m.http = async (method, url, h, b) => { const x = await http(method, url, h, b); if (!cut || !url.endsWith('/snapshot')) return x; const { positions, ...rest } = JSON.parse(x.body); return { status: 200, body: JSON.stringify(rest) }; };
+    await r.connect();
+    r.trader.setAuto(true);
+    await r.step();
+    cut = true;
+    r.m.deals.length = 0;
+    await r.step(700);
+    await r.step(700);
+    expect(r.trader.rounds[0]).toMatchObject({ status: 'open' });
+    expect(r.trader.history.length).toBe(0);
+  });
+  test('when comments show on trades, a hand trade without ours is never taken', async () => {
+    const r = await rig();
+    await r.connect();
+    r.trader.setAuto(true);
+    const put = r.m.put.bind(r.m);
+    let n = 0;
+    // Exness echoes the comment; the second order is lost and the person opens the same trade at once
+    let hand: ReturnType<MockExness['put']>;
+    r.m.put = (...a) => {
+      if (++n !== 2) return Object.assign(put(...a), { comment: 'QuadBasket' });
+      hand = put(...a);
+      r.m.fail = 'offline';
+      throw new Error('lost on the way');
+    };
+    await r.step();
+    r.m.fail = null;
+    r.trader.setAuto(false);
+    await r.step(20);
+    await r.step(100);
+    expect(r.m.positions).toEqual([hand!]);
+  });
+  test('a history that keeps failing cannot hold trading for ever', async () => {
+    const r = await running();
+    const http = r.m.http;
+    r.m.move('EURUSDm', 1.102);
+    await r.trader.disconnect();
+    r.m.http = async (method, url, h, b) => (url.includes('/deals') ? { status: 400, body: '{"code":2,"error_message":"range"}' } : http(method, url, h, b));
+    await r.connect();
+    await r.step();
+    expect(r.trader.rounds.length).toBe(1);
+    await r.step(700);
+    expect(r.trader.rounds.length).toBe(0);
+    expect(r.trader.history[0]).toMatchObject({ reason: 'result not confirmed' });
+  });
+  test('an assumed loss never raises the highest balance seen', async () => {
+    const r = await running();
+    r.m.move('EURUSDm', 1.102);
+    r.m.deals.length = 0;
+    await r.step();
+    await r.step(700);
+    expect(r.trader.saved.books).toMatchObject({ balance: 1004, best: 1004 });
+  });
 });

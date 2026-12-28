@@ -6,7 +6,7 @@
 - You need an account on the **Exness platform** in US dollars, and your own API key (Personal Area, API Management). MT4 and MT5 accounts do not work this way.
 - Real-money accounts stay locked until you type GO LIVE.
 - **MetaTrader 5** has its own screen with step-by-step help, and works with Exness market names.
-- **Gold (XAUUSD)** can be switched on in the app and in the robot.
+- **Gold (XAUUSD)** can be switched on in the app and in the robot. It is off to start with. In a replay of 330 days it made +$16 on $1,000 over only 20 rounds, too few to trust.
 - Guide has a new chapter on connecting Exness.
 
 ## Which file do I need?

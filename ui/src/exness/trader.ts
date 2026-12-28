@@ -57,6 +57,8 @@ export interface LiveSaved {
   wait: Partial<Record<PairId, number>>;
   /** by account number */
   kept?: Record<string, Kept>;
+  /** Exness shows an order's comment on its trade, so a trade without ours is not ours */
+  echo?: boolean;
 }
 export const emptyLive = (): LiveSaved => ({ v: 1, account: '', keyId: '', gateway: '', auto: false, unlocked: false, rounds: {}, books: null, seen: {}, wait: {} });
 
@@ -166,6 +168,7 @@ export class Trader {
         Object.assign(s, { account: api.account, keyId: login.keyId, gateway: login.gateway });
         this.api = api;
         this.conditions.clear();
+        for (const r of Object.values(s.rounds)) delete r.settling;
         s.books ??= freshState(this.account.balance, Math.floor(this.hooks.now()));
         this.bot = new Bot(this.hooks.settings(), s.books);
         this.bot.onEvent = (e) => {
@@ -295,6 +298,8 @@ export class Trader {
     const a = this.account!;
     const balance = Number(snap.account_state?.balance);
     if (!Number.isFinite(balance)) throw new ExnessError('Exness did not send the balance', 0, 0, true);
+    // money held for open trades, but no list of them: do not read that as "all closed"
+    if (!Array.isArray(snap.positions) && Number(snap.account_state.used_margin) > 0) throw new ExnessError('Exness did not send the open trades', 0, 0, true);
     a.balance = balance;
     a.equity = Number(snap.account_state.equity) || balance;
     a.margin = Number(snap.account_state.used_margin) || 0;
@@ -327,11 +332,12 @@ export class Trader {
   private adopt(r: LiveRound, snap: Snapshot) {
     const side = r.dir > 0 ? 'buy' : 'sell';
     const mine = new Set(r.legs.map((l) => l.id));
+    if (snap.positions?.some((p) => p.comment === COMMENT)) this.saved.echo = true;
     const fresh = (snap.positions ?? [])
       .filter((p) => p.instrument === r.instrument && p.state !== 'closed' && p.direction === side && Math.abs(Number(p.volume) - r.lot) < 1e-9)
       .filter((p) => !r.before.includes(String(p.position_id)) && !mine.has(String(p.position_id)) && this.ours(r, p.create_time))
-      // another comment means someone else placed it
-      .filter((p) => !p.comment || p.comment === COMMENT)
+      // another comment, or none once ours are known to show, means someone else placed it
+      .filter((p) => (this.saved.echo ? p.comment === COMMENT : !p.comment || p.comment === COMMENT))
       .sort((a, b) => Date.parse(a.create_time) - Date.parse(b.create_time));
     for (const p of fresh) if (r.legs.length < r.sent) r.legs.push({ id: String(p.position_id), open: Number(p.open_price) });
   }
@@ -415,7 +421,12 @@ export class Trader {
   /** Adds up what Exness says the trades made and puts the round in the books. */
   private async finish(r: LiveRound) {
     const now = this.hooks.now();
-    const deals = r.sent ? await this.api!.deals(r.opened - 30) : [];
+    r.settling ??= now;
+    let deals: Deal[] = [];
+    try { if (r.sent) deals = await this.api!.deals(r.opened - 30); } catch (e) {
+      // the same patience as for a slow history, so one that always fails cannot hold trading for ever
+      if (now - r.settling < PATIENCE) { this.persist(); throw e; }
+    }
     this.adoptFromHistory(r, deals);
     let total = 0;
     let missing = 0;
@@ -429,10 +440,7 @@ export class Trader {
       if (lost) total -= r.maxLoss / LEGS;
     }
     // The history can be behind. Nothing new opens until it has caught up, so losses are never missed.
-    if (missing) {
-      r.settling ??= now;
-      if (now - r.settling < PATIENCE) { this.persist(); return; }
-    }
+    if (missing && now - r.settling < PATIENCE) { this.persist(); return; }
     if (r.sent > r.legs.length) this.hooks.tell('Check Exness now', `${r.sent - r.legs.length} ${r.pair} order(s) cannot be found on the account. If a trade is open there that you did not place, close it.`, 'loss');
     delete this.saved.rounds[r.pair];
     delete this.profit[r.pair];
@@ -440,8 +448,11 @@ export class Trader {
     if (r.legs.length && this.bot) {
       const result = round2(total);
       this.bot.settings = this.hooks.settings();
-      this.bot.follow(round2(this.account!.balance - result), now);
-      this.bot.book(r, result, missing ? 'result not confirmed' : r.reason ?? (result > 0 ? 'cash out' : 'max loss'), Math.floor(now));
+      const real = this.account!.balance;
+      // an assumed loss counts against the limits, but must not invent a higher balance than there ever was
+      this.bot.follow(missing ? real : round2(real - result), now);
+      const done = this.bot.book(r, result, missing ? 'result not confirmed' : r.reason ?? (result > 0 ? 'cash out' : 'max loss'), Math.floor(now));
+      if (missing) done.balance = this.bot.state.balance = real;
       if (missing) this.hooks.tell('Check this result', `Exness did not report every trade of the ${r.pair} round, so it is counted as a loss. Look at your history in Exness.`, 'loss');
     }
     this.persist();
@@ -493,6 +504,8 @@ export class Trader {
     if (before.length) return this.pass(pair, `Another trade is already open on ${name}, so the bot waits`);
     if (this.account!.equity - this.account!.margin <= 0) return this.pass(pair, 'No free money on the account');
 
+    // taken before asking: a phone frozen while the price is on its way must not trade on it
+    const quoted = this.hooks.now();
     const { bid, ask } = await api.quote(name);
     const info = PAIRS[pair];
     const spread = ask - bid;
@@ -518,7 +531,6 @@ export class Trader {
     if (!this.armed) return;
 
     const r: LiveRound = { pair, instrument: name, dir, opened: Math.floor(this.hooks.now()), lot: s.lot, cash: s.cash, target: roundTarget, maxLoss: s.maxLoss, maxMinutes: s.maxMinutes, units, before, sent: 0, sentAt: [], legs: [], status: 'opening' };
-    const quoted = this.hooks.now();
     this.saved.rounds[pair] = r;
     let failed: unknown = null;
     for (let i = 0; i < LEGS && !failed; i++) {
