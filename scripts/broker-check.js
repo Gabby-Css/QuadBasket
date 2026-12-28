@@ -21,5 +21,5 @@
   const got = await ask({ type: 'secret', op: 'get' });
   await ask({ type: 'secret', op: 'clear' });
   const gone = await ask({ type: 'secret', op: 'get' });
-  return `exness:${reply.status || reply.error}:${String(reply.body).includes('AUTH_INVALID_API_KEY')} other-site-refused:${!!other.error} secret:${set.ok}:${got.value === 'smoke-secret'}:${gone.ok === false}`;
+  return `exness:${reply.status || reply.error}:${String(reply.body).includes('AUTH_INVALID_API_KEY')} other-site-refused:${!!other.error} secret:${set.ok}:${got.value === 'smoke-secret'}:${gone.ok === true && gone.value == null}`;
 })()

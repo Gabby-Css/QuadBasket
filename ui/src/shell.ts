@@ -46,7 +46,8 @@ export async function http(method: string, url: string, headers: Record<string, 
 /** One secret (the broker key) in the device's protected storage. */
 export const secret = {
   set: (value: string) => request({ type: 'secret', op: 'set', value }, 15_000).then((e) => e.ok === true, () => false),
-  get: () => request({ type: 'secret', op: 'get' }, 15_000).then((e) => (e.ok === true && typeof e.value === 'string' ? (e.value as string) : null), () => null),
+  /** The secret, null when none is stored, undefined when it could not be read just now. */
+  get: () => request({ type: 'secret', op: 'get' }, 15_000).then((e): string | null | undefined => (e.ok !== true ? undefined : typeof e.value === 'string' ? e.value : null), () => undefined),
   clear: () => request({ type: 'secret', op: 'clear' }, 15_000).then((e) => e.ok === true, () => false),
 };
 

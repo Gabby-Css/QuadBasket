@@ -70,9 +70,12 @@ enum Broker {
             var query = item
             query[kSecReturnData as String] = true
             var out: CFTypeRef?
-            if SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess, let data = out as? Data {
+            let status = SecItemCopyMatching(query as CFDictionary, &out)
+            if status == errSecSuccess, let data = out as? Data {
                 answer["value"] = String(decoding: data, as: UTF8.self)
                 answer["ok"] = true
+            } else if status == errSecItemNotFound {
+                answer["ok"] = true // nothing stored
             }
         case "clear":
             let status = SecItemDelete(item as CFDictionary)

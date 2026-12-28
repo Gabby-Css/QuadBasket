@@ -27,10 +27,10 @@ test('passes on only its own headers and never follows a redirect', async () => 
 test('keeps one secret, encrypted, and forgets it', () => {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'qb-')), 'broker.bin');
   const broker = createBroker({ safe, file, fetch: null });
-  assert.equal(broker.secret({ id: 1, op: 'get' }).ok, false);
+  assert.deepEqual(broker.secret({ id: 1, op: 'get' }), { type: 'secret', id: 1, ok: true }); // nothing stored yet
   assert.equal(broker.secret({ id: 2, op: 'set', value: 'abc' }).ok, true);
   assert.equal(fs.readFileSync(file, 'utf8'), 'locked:abc');
   assert.equal(broker.secret({ id: 3, op: 'get' }).value, 'abc');
   assert.equal(broker.secret({ id: 4, op: 'clear' }).ok, true);
-  assert.equal(broker.secret({ id: 5, op: 'get' }).ok, false);
+  assert.equal(broker.secret({ id: 5, op: 'get' }).value, undefined);
 });

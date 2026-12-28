@@ -14,8 +14,8 @@ export class ExnessError extends Error {
 }
 
 export interface Account { account_id?: string | number; account_name?: string; account_type?: string; is_demo?: boolean; settings?: { currency?: string; leverage?: string; trade_mode?: string; account_status?: string } }
-export interface Condition { instrument: string; point_digits?: number; contract_size?: string | null; volume_min?: string | null; volume_max?: string | null; volume_step?: string | null; trade_mode?: string }
-export interface Position { position_id: string | number; direction: 'buy' | 'sell'; instrument: string; volume: string; open_price?: string; state?: string; create_time: string; commission?: string; swap?: string }
+export interface Condition { instrument: string; point_digits?: number; contract_size?: string | null; volume_min?: string | null; volume_max?: string | null; volume_step?: string | null; trade_mode?: string; exec_mode?: string }
+export interface Position { position_id: string | number; direction: 'buy' | 'sell'; instrument: string; volume: string; open_price?: string; state?: string; create_time: string; commission?: string; swap?: string; comment?: string }
 export interface Snapshot { positions?: Position[]; account_state: { balance: string; equity: string; used_margin?: string } }
 export interface Deal { deal_id: string | number; position_id?: string | number; type: string; direction?: 'buy' | 'sell'; instrument?: string; volume?: string; price?: string; create_time?: string; profit?: { amount?: string }; commission?: string }
 export interface Operation { status: 'pending' | 'confirmed' | 'rejected' | 'failed'; error_code?: number; error_message?: string }
@@ -102,7 +102,7 @@ export class Exness {
     return { bid, ask };
   }
 
-  open(order: { instrument: string; side: 'buy' | 'sell'; volume: string; stop_loss_price: string; take_profit_price: string; comment: string }) {
+  open(order: { instrument: string; side: 'buy' | 'sell'; volume: string; stop_loss_price: string; take_profit_price: string; comment: string; price?: string }) {
     return this.send<{ operation_id?: string | number }>('POST', this.base, `/v1/trading/accounts/${this.account}/positions`, order);
   }
   operation(id: string | number) { return this.get_<Operation>(`/v1/trading/accounts/${this.account}/operations/${encodeURIComponent(String(id))}`); }

@@ -92,7 +92,7 @@ object Broker {
                     answer.put("ok", true)
                 }
                 "get" -> {
-                    val stored = prefs.getString("v", null) ?: return answer
+                    val stored = prefs.getString("v", null) ?: return answer.put("ok", true) // nothing stored
                     val (iv, data) = stored.split('.').map { Base64.decode(it, Base64.NO_WRAP) }
                     val cipher = Cipher.getInstance("AES/GCM/NoPadding")
                     cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))

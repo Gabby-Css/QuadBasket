@@ -39,8 +39,8 @@ function createBroker({ fetch, safe, file }) {
             fs.writeFileSync(file, safe.encryptString(String(value)), { mode: 0o600 });
             answer.ok = true;
           } else if (op === 'get') {
-            answer.value = safe.decryptString(fs.readFileSync(file));
-            answer.ok = true;
+            if (fs.existsSync(file)) answer.value = safe.decryptString(fs.readFileSync(file));
+            answer.ok = true; // without a value: nothing stored
           }
         }
       } catch { /* nothing stored, or it cannot be read */ }

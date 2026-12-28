@@ -61,7 +61,8 @@ export function Sheets() {
   return (
     <Sheet title="Erase everything?" close={close}>
       <p>Balance, rounds and settings are deleted from this device. This cannot be undone.</p>
-      <div class="two"><button type="button" class="plain" onClick={close}>Cancel</button><button type="button" class="main danger" onClick={() => s.eraseAll()}>Erase everything</button></div>
+      {s.live.rounds.length > 0 && <p class="note warn">Trades are open on your Exness account. They stay there with their stop loss and take profit, and the app will no longer watch them.</p>}
+      <div class="two"><button type="button" class="plain" onClick={close}>Cancel</button><button type="button" class="main danger" onClick={() => void s.eraseAll()}>Erase everything</button></div>
     </Sheet>
   );
 }

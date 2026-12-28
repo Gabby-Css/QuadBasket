@@ -135,10 +135,10 @@ function Round({ r, ask }: { r: LiveRound; ask: (pair: PairId) => void }) {
     <article class="br-round">
       <div>
         <h3>{r.instrument} <span class="hint">{r.dir > 0 ? 'buying' : 'selling'} since {clock(r.opened)}</span></h3>
-        <p class="hint">{r.status === 'opening' ? 'Opening the trades…' : r.status === 'closing' ? 'Closing…' : `${open} of ${LEGS} trades open. Target ${cash(r.target)}, max loss ${cash(r.maxLoss, 0)}.`}</p>
+        <p class="hint">{r.settling != null ? 'Trades are closed. Waiting for Exness to report the result.' : r.status === 'opening' ? 'Opening the trades…' : r.status === 'closing' ? 'Closing…' : `${open} of ${LEGS} trades open. Target ${cash(r.target)}, max loss ${cash(r.maxLoss, 0)}.`}</p>
       </div>
       <b class={`num big ${tone(value ?? 0)}`}>{value == null ? '…' : signed(value)}</b>
-      <button type="button" class="plain wide" disabled={r.status !== 'open'} onClick={() => ask(r.pair)}>Close now</button>
+      <button type="button" class="plain wide" disabled={r.status !== 'open' || s.live.status !== 'on'} onClick={() => ask(r.pair)}>Close now</button>
     </article>
   );
 }
@@ -165,7 +165,8 @@ function Account() {
   const need = a && s.settings.maxLoss > (a.balance * s.settings.riskPct) / 100 + 1e-9 ? Math.ceil((s.settings.maxLoss * 100) / s.settings.riskPct) : 0;
   const why = (pair: PairId) => {
     if (!t.markets[pair]) return 'Not offered on this account';
-    if (t.saved.rounds[pair]) return 'Round running';
+    if (t.saved.rounds[pair]) return t.saved.rounds[pair]!.settling != null ? 'Waiting for Exness to report' : 'Round running';
+    if (t.settling) return 'Waiting for another result';
     if (!t.armed) return locked ? 'Locked' : 'Off';
     const block = t.blocked(pair);
     if (block) return WAIT[block](t.saved.books?.pauseUntil[pair] ?? now, now);

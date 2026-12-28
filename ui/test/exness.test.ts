@@ -49,11 +49,12 @@ async function rig(set: Partial<Settings> = {}, prep: (m: MockExness) => void = 
   const signal: { dir: 1 | -1; bar: number } = { dir: 1, bar: WED - 300 };
   const told: string[] = [];
   let store = '';
+  let full = false;
   const trader = new Trader(saved, {
     settings: () => settings,
     now: () => clock.t,
     signal: (p) => (settings.pairs.includes(p) ? signal : null),
-    save: (s) => { store = JSON.stringify(s); },
+    save: (s) => { if (full) return false; store = JSON.stringify(s); return true; },
     changed: () => {},
     tell: (title) => told.push(title),
     sleep: async (ms) => { clock.t += ms / 1000; },
@@ -61,7 +62,7 @@ async function rig(set: Partial<Settings> = {}, prep: (m: MockExness) => void = 
   const api = () => new Exness({ id: 'exnsk-synthetic-example', seed: readKey(DOC_KEY) }, '141593265', 'https://api.exness-api.com', m.http, () => clock.t);
   const connect = () => trader.connect(api(), { keyId: 'exnsk-synthetic-example', gateway: 'https://api.exness-api.com' });
   const step = async (sec = 6) => { clock.t += sec; await trader.step(); };
-  return { trader, m, clock, settings, signal, told, connect, step, stored: () => JSON.parse(store) as LiveSaved };
+  return { trader, m, clock, settings, signal, told, connect, step, stored: () => JSON.parse(store) as LiveSaved, fill: () => { full = true; } };
 }
 const running = async (...a: Parameters<typeof rig>) => { const r = await rig(...a); await r.connect(); r.trader.setAuto(true); await r.step(); return r; };
 
@@ -255,7 +256,7 @@ describe('a round on the account', () => {
   test('disconnecting forgets the account and leaves trades to their stops', async () => {
     const r = await running();
     await r.trader.disconnect();
-    expect(r.stored()).toEqual(emptyLive());
+    expect(r.stored()).toMatchObject({ account: '', keyId: '', auto: false, unlocked: false, rounds: {}, books: null });
     expect(r.m.positions.length).toBe(4);
   });
   test('smart mode ignores a signal that was there before the switch went on', async () => {
@@ -265,5 +266,145 @@ describe('a round on the account', () => {
     r.trader.setAuto(true);
     await r.step(1);
     expect(r.m.orders.length).toBe(0);
+  });
+
+  // Each of these was found by an independent review of the money code.
+  test('a pause between two orders stops the rest: none goes out at an old price', async () => {
+    const r = await rig();
+    await r.connect();
+    r.trader.setAuto(true);
+    const real = r.m.put.bind(r.m);
+    r.m.put = (...a) => { const p = real(...a); r.clock.t += 3 * 3600; r.m.put = real; return p; };
+    await r.step();
+    expect(r.m.orders.length).toBe(1);
+    expect(r.m.positions.length).toBe(0);
+    expect(r.told).toContain('Could not open all 4 trades');
+  });
+  test('switching off while the orders go out stops the rest', async () => {
+    const r = await rig();
+    await r.connect();
+    r.trader.setAuto(true);
+    const real = r.m.put.bind(r.m);
+    r.m.put = (...a) => { r.trader.setAuto(false); return real(...a); };
+    await r.step();
+    expect(r.m.orders.length).toBe(1);
+    expect(r.m.positions.length).toBe(0);
+  });
+  test('nothing is sent when the order cannot be written down', async () => {
+    const r = await rig();
+    await r.connect();
+    r.trader.setAuto(true);
+    r.fill();
+    await r.step();
+    expect(r.m.orders.length).toBe(0);
+  });
+  test('an answer that leaves trades out does not end the round', async () => {
+    const r = await running();
+    const all = r.m.positions.splice(0);
+    await r.step();
+    expect(r.trader.rounds.length).toBe(1);
+    r.m.positions.push(...all);
+    await r.step(40);
+    expect(r.trader.rounds[0]).toMatchObject({ status: 'open' });
+    expect(r.trader.settling).toBe(false);
+    expect(r.trader.history.length).toBe(0);
+    expect(r.m.orders.length).toBe(4);
+  });
+  test('a late history: nothing new opens until the loss is counted', async () => {
+    const r = await running({ pairs: ['EURUSD', 'GBPUSD'], maxLoss: 12 });
+    const n = r.m.orders.length;
+    r.m.move('EURUSDm', 1.09);
+    const held = r.m.deals.splice(0);
+    await r.step(120);
+    expect(r.trader.settling).toBe(true);
+    expect(r.trader.history.length).toBe(0);
+    expect(r.m.orders.length).toBe(n);
+    r.m.deals.push(...held);
+    await r.step();
+    expect(r.trader.history[0]).toMatchObject({ pair: 'EURUSD', result: -12, reason: 'max loss' });
+  });
+  test('a history that never comes is counted as a full loss, and said so', async () => {
+    const r = await running();
+    r.m.move('EURUSDm', 1.102);
+    r.m.deals.length = 0;
+    await r.step();
+    await r.step(700);
+    expect(r.trader.history[0]).toMatchObject({ result: -12, reason: 'result not confirmed', balance: 1004 });
+    expect(r.told).toContain('Check this result');
+  });
+  test('a trade placed by hand after a lost order is left alone', async () => {
+    const r = await rig();
+    await r.connect();
+    r.trader.setAuto(true);
+    // the second order never arrives, and a minute later the person opens the same trade by hand
+    const put = r.m.put.bind(r.m);
+    let n = 0;
+    r.m.put = (...a) => { if (++n === 2) { r.m.fail = 'offline'; throw new Error('lost on the way'); } return put(...a); };
+    await r.step();
+    r.m.put = put;
+    r.m.fail = null;
+    r.trader.setAuto(false);
+    r.clock.t += 60;
+    const hand = r.m.put('EURUSDm', 'buy');
+    await r.step(20);
+    await r.step(60);
+    expect(r.m.positions).toEqual([hand]);
+    expect(r.told).toContain('Check Exness now');
+  });
+  test('a trade with someone else’s comment is never adopted', async () => {
+    const r = await rig();
+    await r.connect();
+    r.trader.setAuto(true);
+    const put = r.m.put.bind(r.m);
+    let hand: ReturnType<MockExness['put']>;
+    r.m.put = (...a) => { r.m.put = put; hand = Object.assign(put(...a), { comment: 'mine' }); r.m.fail = 'offline'; return put(...a); };
+    await r.step();
+    r.m.fail = null;
+    r.trader.setAuto(false);
+    await r.step(20);
+    await r.step(100);
+    expect(r.m.positions).toContain(hand!);
+  });
+  test('part of a trade closed by hand counts only what is left', async () => {
+    const r = await running();
+    r.m.mid.EURUSDm = 1.1008;
+    for (const p of r.m.positions.slice(0, 2)) p.volume = '0.005';
+    await r.step();
+    expect(r.trader.profit.EURUSD).toBeCloseTo(0.0007 * 1000 * 3, 2);
+  });
+  test('“close” while offline says nothing was closed', async () => {
+    const r = await running();
+    r.m.fail = 'auth';
+    await r.step(40);
+    await r.trader.closeRound('EURUSD');
+    expect(r.told).toContain('Not closed');
+    expect(r.trader.rounds[0]!.status).toBe('open');
+  });
+  test('disconnecting does not reset the lock, the day’s losses or the open rounds', async () => {
+    const r = await running({ pairs: ['EURUSD'] });
+    r.m.move('EURUSDm', 1.09);
+    await r.step();
+    await r.trader.disconnect();
+    await r.connect();
+    expect(r.trader.history[0]).toMatchObject({ result: -12 });
+    expect(r.trader.blocked('EURUSD')).toBe('resting');
+    expect(r.trader.saved).toMatchObject({ auto: false, unlocked: false });
+  });
+  test('open rounds are watched again after reconnecting the same account', async () => {
+    const r = await running();
+    await r.trader.disconnect();
+    await r.connect();
+    expect(r.trader.rounds[0]).toMatchObject({ pair: 'EURUSD', status: 'open' });
+    await r.step();
+    expect(r.m.orders.length).toBe(4);
+  });
+  test('an instant-execution account gets the price with the order', async () => {
+    const r = await rig();
+    const http = r.m.http;
+    r.m.http = async (method, url, h, b) => { const x = await http(method, url, h, b); return url.endsWith('/conditions') ? { status: 200, body: JSON.stringify({ ...JSON.parse(x.body), exec_mode: 'instant' }) } : x; };
+    await r.connect();
+    r.trader.setAuto(true);
+    await r.step();
+    expect(r.m.orders[0].price).toBe('1.10005');
   });
 });

@@ -74,7 +74,10 @@ class Store {
     settings: () => this.settings,
     now: () => this.now(),
     signal: (id) => this.signal(id),
-    save: (x) => { if (!this.gone) try { localStorage.setItem(LIVE_KEY, JSON.stringify(x)); } catch { this.say('This device is out of storage', 'loss'); } },
+    save: (x) => {
+      if (this.gone) return false;
+      try { localStorage.setItem(LIVE_KEY, JSON.stringify(x)); return true; } catch { this.say('This device is out of storage', 'loss'); return false; }
+    },
     changed: () => { this.changed(); this.stayAwake(); },
     tell: (title, text, tone) => {
       shell.haptic(tone === 'loss' ? 'loss' : tone === 'win' ? 'win' : 'tap');
@@ -106,6 +109,9 @@ class Store {
   /** a replay is using the connection */
   replaying = false;
   private clockGap = 0;
+  /** since when every price has been older than the clock says it should be */
+  private lateSince = 0;
+  private keyUnread = false;
   private line = '';
   private active = true;
 
@@ -172,6 +178,13 @@ class Store {
     const s = this.live.saved;
     if (!s.account || !shell.native) return;
     const text = await shell.secret.get();
+    this.keyUnread = text === undefined;
+    if (text === undefined) {
+      this.live.status = 'trouble';
+      this.live.note = 'The saved key could not be read just now. Trying again in a minute.';
+      this.redraw();
+      return;
+    }
     try {
       if (!text) throw new Error('no key');
       const api = this.exness(s.account, s.keyId, readKey(text), s.gateway);
@@ -183,16 +196,17 @@ class Store {
   }
 
   private reconnectBroker() {
-    if (this.gone || !this.broker || this.live.status !== 'trouble' || Date.now() - this.retried < 60_000) return;
+    if (this.gone || (!this.broker && !this.keyUnread) || this.live.status !== 'trouble' || Date.now() - this.retried < 60_000) return;
     this.retried = Date.now();
-    void this.live.connect(this.broker.api(), this.broker).catch(() => {});
+    if (this.broker) void this.live.connect(this.broker.api(), this.broker).catch(() => {});
+    else void this.resumeBroker();
   }
 
   async disconnectBroker() {
     this.broker = null;
+    this.keyUnread = false;
     await this.live.disconnect();
     await shell.secret.clear();
-    try { localStorage.removeItem(LIVE_KEY); } catch { /* nothing stored */ }
     this.stayAwake();
     this.redraw();
   }
@@ -245,7 +259,13 @@ class Store {
 
   private onPrice(id: PairId, t: number, price: number) {
     const gap = t - Date.now() / 1000;
-    this.clockGap = Math.abs(gap - this.clockGap) > 5 ? gap : this.clockGap * 0.9 + gap * 0.1;
+    // Prices can arrive late, never early. After a pause the queued old ones must not turn the clock back,
+    // or an old price would look fresh. Only believe it when it stays like that.
+    if (gap < this.clockGap - 5 && Date.now() - (this.lateSince ||= Date.now()) < 30_000) { /* a late price */ }
+    else {
+      this.lateSince = 0;
+      this.clockGap = Math.abs(gap - this.clockGap) > 5 ? gap : this.clockGap * 0.9 + gap * 0.1;
+    }
     const list = (this.recent[id] ??= []);
     const m = Math.floor(t / 60) * 60;
     const last = list[list.length - 1];
@@ -396,7 +416,9 @@ class Store {
     this.redraw();
   }
 
-  eraseAll() {
+  async eraseAll() {
+    // switches the bot off and lets an order that is going out finish first
+    await this.live.disconnect();
     this.gone = true;
     this.feed.stop();
     shell.background(false, '', false, 0);

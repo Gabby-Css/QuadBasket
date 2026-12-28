@@ -72,7 +72,7 @@ export const DEFAULTS: Settings = {
 };
 
 /** The last two happen only on a broker account. */
-export type Reason = 'cash out' | 'max loss' | 'time limit' | 'weekend' | 'closed by you' | 'could not open all 4 trades' | 'one trade already closed';
+export type Reason = 'cash out' | 'max loss' | 'time limit' | 'weekend' | 'closed by you' | 'could not open all 4 trades' | 'one trade already closed' | 'result not confirmed';
 
 export interface Leg {
   open: number;
