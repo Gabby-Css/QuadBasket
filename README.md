@@ -6,6 +6,7 @@ It opens 4 trades as one round, cashes out at $1 on each trade, and waits for th
 
 - **Live chart** for every market (TradingView Lightweight Charts).
 - **Your broker account (Windows):** press **Start bot** and the robot runs inside MetaTrader 5, shown live in the app. Demo or real; real money stays locked until you unlock it in MetaTrader.
+- **TradingView:** [tradingview/QuadBasket.pine](tradingview/QuadBasket.pine) shows the same setups on a 5 minute forex chart and tests them on past prices. Paste it into the Pine Editor. It cannot place trades at a broker. Checked with an open-source Pine runner on made-up prices, not yet inside TradingView itself.
 
 <p>
   <img src="docs/shots/home.png" width="220" alt="Home screen with four baskets filling up">
