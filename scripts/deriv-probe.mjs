@@ -1,14 +1,5 @@
-const full = await (await fetch('https://www.exness-api.com/llms-full.txt')).text();
-console.log('SIZE', full.length);
-const lines = full.split('\n');
+const L = (await (await fetch('https://www.exness-api.com/llms-full.txt')).text()).split('\n');
+const show = (a, b) => { for (let i = a; i < b && i < L.length; i++) if (L[i].trim()) console.log('DOC', i + ':', L[i].trim().slice(0, 300)); };
+show(96, 130); show(598, 640); show(680, 715);
 let n = 0;
-const want = /gateway|dns widget|cors|from a browser|browser code|trial account|demo|public key|private key|PEM|32-byte|seed|access-point\b|ap-[0-9a-f]{6}|servers:|url: https|requests per|per second|getRateLimits|rate-limits|\/limits/i;
-for (let i = 0; i < lines.length && n < 140; i++) if (want.test(lines[i])) { console.log('DOC', i + ':', lines[i].trim().slice(0, 260)); n++; }
-for (const host of ['ap-4decef67.exness.com', 'api.exness.com', 'gateway.exness.com']) {
-  for (const origin of ['app://quadbasket', 'https://appassets.androidplatform.net']) {
-    try {
-      const p = await fetch(`https://${host}/v1/configuration/accounts/123456/account`, { method: 'OPTIONS', headers: { Origin: origin, 'Access-Control-Request-Method': 'GET', 'Access-Control-Request-Headers': 'exn-api-key,exn-data,exn-sign,exn-timestamp,exn-idempotency-key,exn-sign-version' } });
-      console.log('CORS', host, origin, p.status, p.headers.get('access-control-allow-origin'), p.headers.get('access-control-allow-headers'));
-    } catch (e) { console.log('CORS', host, 'fail', e.cause?.code || e.message); }
-  }
-}
+for (let i = 0; i < L.length && n < 70; i++) if (/MetaTrader|MT4|MT5|Exness Terminal|hedg|netting|"timeframe"|timeframe=|M1\b|price_type|same idempotency|reuse the|commission": |"profit"|sessions.*trial|is_demo/i.test(L[i]) && !(i > 96 && i < 130)) { console.log('DOC', i + ':', L[i].trim().slice(0, 240)); n++; }
