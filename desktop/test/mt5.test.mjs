@@ -243,7 +243,10 @@ test('the real program lookup wants terminal64.exe in an absolute folder', () =>
   const w = world();
   assert.equal(findProgram(w.installed), path.join(w.installed, 'terminal64.exe'));
   assert.equal(findProgram(w.top), null);
-  assert.equal(findProgram(path.relative(process.cwd(), w.installed)), null);
+  // a relative folder is refused even when it would lead to a real program
+  const before = process.cwd();
+  process.chdir(path.dirname(w.installed));
+  try { assert.equal(findProgram(path.basename(w.installed)), null); } finally { process.chdir(before); }
   assert.equal(findProgram(''), null);
 });
 

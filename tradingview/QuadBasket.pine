@@ -1,0 +1,130 @@
+//@version=5
+// QuadBasket for TradingView: the same entry and exit rules as the MetaTrader robot.
+// It tests the rules on past prices and can alert you. It does NOT place trades at a broker.
+// Use a forex pair on the 5 minute chart. Keep the commission below equal to COST_PER_UNIT.
+strategy("QuadBasket (4 trades, small target)", shorttitle="QuadBasket", overlay=true,
+     initial_capital=1000, currency=currency.USD, pyramiding=4,
+     commission_type=strategy.commission.cash_per_contract, commission_value=0.00004,
+     margin_long=2, margin_short=2)
+
+COST_PER_UNIT = 0.00004   // one side; about 0.8 pip both ways on EURUSD
+NY = "America/New_York"
+LEGS = 4
+
+g1 = "1. The round"
+cashMode   = input.string("Each trade", "Profit target applies to", options=["Each trade", "All 4 together"], group=g1)
+lots       = input.float(0.01, "Lot size of each trade", minval=0.01, step=0.01, group=g1)
+target     = input.float(1.0, "Profit target (account money)", minval=0.1, step=0.1, group=g1)
+maxLoss    = input.float(12.0, "Max loss per round, all 4 trades", minval=1.0, step=1.0, group=g1)
+maxMinutes = input.int(480, "Close the round after this many minutes", minval=1, group=g1)
+
+g2 = "2. The strategy"
+fastLen  = input.int(50, "Fast trend average", minval=1, group=g2)
+slowLen  = input.int(200, "Slow trend average", minval=2, group=g2)
+rsiLen   = input.int(14, "RSI period", minval=2, group=g2)
+rsiLevel = input.float(30.0, "Buy dip below this RSI (sell above 100 minus this)", minval=1, maxval=49, group=g2)
+fromNY   = input.int(1400, "Start opening rounds, New York time (HHMM)", group=g2)
+toNY     = input.int(1655, "Stop opening rounds, New York time (HHMM)", group=g2)
+
+g3 = "3. Safety"
+maxRiskPct    = input.float(2.0, "Max loss per round may not exceed this % of balance", group=g3)
+dayLossPct    = input.float(2.0, "Stop for the day after losing this % of balance", group=g3)
+dayLossRounds = input.int(2, "Stop for the day after this many losing rounds", group=g3)
+maxDropPct    = input.float(10.0, "Lock after dropping this % from the best", group=g3)
+pauseMin      = input.int(60, "Pause after a losing round (minutes)", group=g3)
+
+qty  = lots * 100000.0
+fast = ta.ema(close, fastLen)
+slow = ta.ema(close, slowLen)
+rsi  = ta.rsi(close, rsiLen)
+plot(fast, "Fast trend", color=color.aqua)
+plot(slow, "Slow trend", color=color.orange)
+
+// money targets turned into price distances (ticks) for one trade
+cost      = 2.0 * COST_PER_UNIT * qty
+together  = cashMode == "All 4 together"
+tpMoney   = together ? target / LEGS + cost : target + cost
+slMoney   = math.max(maxLoss / LEGS - cost, 0.01)
+tickValue = syminfo.mintick * syminfo.pointvalue * qty
+tpTicks   = math.ceil(strategy.convert_to_symbol(tpMoney) / tickValue)
+slTicks   = math.floor(strategy.convert_to_symbol(slMoney) / tickValue)
+
+var bool  pending     = false
+var bool  locked      = false
+var int   entryBar    = 0
+var int   roundStart  = 0
+var int   closedAt    = 0
+var float roundBase   = 0.0
+var float dayBase     = 0.0
+var int   dayLosses   = 0
+var int   pauseUntil  = 0
+var float peak        = strategy.initial_capital
+var int   rounds      = 0
+var int   wins        = 0
+
+if timeframe.change("D")
+    dayBase := strategy.netprofit
+    dayLosses := 0
+
+// has the running round finished?
+if pending and strategy.position_size == 0
+    if strategy.closedtrades > closedAt
+        result = strategy.netprofit - roundBase
+        rounds += 1
+        if result > 0
+            wins += 1
+        else
+            dayLosses += 1
+            pauseUntil := time_close + pauseMin * 60000
+        pending := false
+    else if bar_index > entryBar + 1
+        pending := false
+
+peak := math.max(peak, strategy.equity)
+if strategy.equity <= peak * (1.0 - maxDropPct / 100.0)
+    locked := true
+
+balance  = strategy.initial_capital + strategy.netprofit
+nyTime   = hour(time_close, NY) * 100 + minute(time_close, NY)
+nyDay    = dayofweek(time_close, NY)
+weekend  = nyDay == dayofweek.saturday or nyDay == dayofweek.sunday or (nyDay == dayofweek.friday and nyTime >= 1600)
+inHours  = not weekend and nyTime >= fromNY and nyTime < toNY
+dayStop  = strategy.netprofit - dayBase <= -balance * dayLossPct / 100.0 or dayLosses >= dayLossRounds
+tooSmall = maxLoss > balance * maxRiskPct / 100.0
+
+buySetup  = fast > slow and close > slow and rsi < rsiLevel
+sellSetup = fast < slow and close < slow and rsi > 100.0 - rsiLevel
+ready     = barstate.isconfirmed and bar_index >= slowLen + 50 and not pending and strategy.position_size == 0
+allowed   = ready and inHours and not dayStop and not locked and not tooSmall and time_close >= pauseUntil
+
+if allowed and (buySetup or sellSetup)
+    side = buySetup ? strategy.long : strategy.short
+    for i = 1 to LEGS
+        strategy.entry("T" + str.tostring(i), side, qty=qty)
+    pending := true
+    entryBar := bar_index
+    roundStart := time_close
+    closedAt := strategy.closedtrades
+    roundBase := strategy.netprofit
+    alert("QuadBasket " + (buySetup ? "BUY" : "SELL") + " setup on " + syminfo.ticker, alert.freq_once_per_bar_close)
+
+if pending
+    for i = 1 to LEGS
+        strategy.exit("X" + str.tostring(i), from_entry="T" + str.tostring(i), profit=tpTicks, loss=slTicks)
+
+tooLong = time_close - roundStart >= maxMinutes * 60000
+friday  = (nyDay == dayofweek.friday and nyTime >= 1645) or nyDay == dayofweek.saturday
+if strategy.position_size != 0 and (tooLong or friday)
+    strategy.close_all(comment=tooLong ? "time limit" : "weekend")
+
+var table panel = table.new(position.top_right, 2, 4, border_width=1)
+if barstate.islast
+    status = locked ? "Locked (big drop)" : strategy.position_size != 0 ? "Round running" : dayStop ? "Daily loss limit" : tooSmall ? "Balance too small" : inHours ? "Watching" : "Outside trading hours"
+    table.cell(panel, 0, 0, "Status", text_color=color.white, bgcolor=color.gray)
+    table.cell(panel, 1, 0, status, text_color=color.white, bgcolor=color.gray)
+    table.cell(panel, 0, 1, "Rounds", text_color=color.white, bgcolor=color.gray)
+    table.cell(panel, 1, 1, str.tostring(rounds), text_color=color.white, bgcolor=color.gray)
+    table.cell(panel, 0, 2, "Won", text_color=color.white, bgcolor=color.gray)
+    table.cell(panel, 1, 2, str.tostring(wins), text_color=color.white, bgcolor=color.gray)
+    table.cell(panel, 0, 3, "Result", text_color=color.white, bgcolor=color.gray)
+    table.cell(panel, 1, 3, str.tostring(strategy.netprofit, "#.##") + " USD", text_color=color.white, bgcolor=color.gray)
