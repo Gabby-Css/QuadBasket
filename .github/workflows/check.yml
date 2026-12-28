@@ -1,12 +1,11 @@
-name: Side checks
-on:
-  push: { branches: [probe] }
+name: Side check
+on: { push: { branches: [probe] } }
 jobs:
-  deriv:
+  replay:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 55
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with: { node-version: 24 }
-      - run: node scripts/deriv-probe.mjs
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: cd ui && npm ci --no-audit --no-fund && npx vitest run test/gold.test.ts --silent=false --reporter=verbose
