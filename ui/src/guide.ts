@@ -84,7 +84,7 @@ export const GUIDE: Chapter[] = [
         'Tick the box and tap **Start practising**.',
         'Look at the top of the screen. When it says **Live**, real prices are coming in.',
         'That is all. The robot is on. You do not have to press buy or sell, ever.',
-        'Do not want to wait? Open **Replay**, choose **90 days** and tap **Replay**. You will see right away what the robot would have done.',
+        'Do not want to wait? Open **Replay**, choose **60 days** and tap **Replay**. You will see right away what the robot would have done.',
       ] },
       { shot: 'welcome', alt: 'Choosing the practice money on the welcome screen' },
     ],
@@ -121,7 +121,7 @@ export const GUIDE: Chapter[] = [
   {
     id: 'when', title: 'When it trades', blurb: 'Why it is quiet most of the time',
     blocks: [
-      { p: 'The robot only opens rounds in the calm end of the New York day. **In Ghana that is 7:00 to 9:55 pm**, or 6:00 to 8:55 pm while America has summer time (mid March to early November). On Fridays it stops an hour earlier. The Home screen shows the time where you are.' },
+      { p: 'The robot only opens rounds in the calm end of the New York day. **In Ghana that is 7:00 to 9:55 pm**, or 6:00 to 8:55 pm while America has summer time (mid March to early November). On Fridays it stops at 8:00 pm Ghana time, because this price server closes early for the weekend. The Home screen shows the time where you are.' },
       { p: 'Even then it waits for a sharp dip. Expect **about one round a month on each market**. Days without a round are normal, and the robot is still working.' },
       { note: 'There is a Non-stop mode in Settings that trades all the time. It is fun to watch, but it lost money in every test. Use it only to see how the baskets work.', tone: 'warn' },
     ],
@@ -131,12 +131,12 @@ export const GUIDE: Chapter[] = [
     blocks: [
       { steps: [
         'Open the **Replay** tab.',
-        'Choose 7, 30, 90 or 180 days.',
+        'Choose 7, 30, 60 or 180 days. The first 180 day replay takes several minutes, because the price server hands out old prices slowly.',
         'Tap **Replay**. The app downloads the real past prices and lets the robot trade them on a separate practice account. Your own balance does not change.',
         'Look at the line. It shows how the money would have grown or shrunk.',
         'Change something in Settings, for example the target, and replay again to compare.',
       ] },
-      { shot: 'replay', alt: 'The result of a 90 day replay' },
+      { shot: 'replay', alt: 'The result of a 60 day replay' },
       { note: 'A good replay does not promise a good future. Settings that look perfect on the past often fail on new days.', tone: 'warn' },
     ],
   },

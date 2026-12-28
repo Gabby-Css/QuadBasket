@@ -6,7 +6,7 @@ It opens 4 trades as one round, cashes out at $1 on each trade, and waits for th
 
 <p>
   <img src="docs/shots/home.png" width="220" alt="Home screen with four baskets filling up">
-  <img src="docs/shots/replay.png" width="220" alt="Result of a 90 day replay">
+  <img src="docs/shots/replay.png" width="220" alt="Result of a 60 day replay">
   <img src="docs/shots/settings.png" width="220" alt="Settings">
 </p>
 

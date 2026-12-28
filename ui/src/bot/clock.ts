@@ -51,13 +51,18 @@ export function nyAt(t: number, minute: number, addDays = 0): number {
   return day * DAY + minute * 60 + nyOffset(guess) * 3600;
 }
 
+/** Friday in GMT minutes: no new round from 20:00, everything closed at 20:45. */
+export const FRIDAY_LAST = 1200;
+export const FRIDAY_OUT = 1245;
+export const gmt = (t: number) => Math.floor((((t % DAY) + DAY) % DAY) / 60);
+
 /** The next time the smart hours open, and when they close. Weekends are skipped. */
 export function nextWindow(t: number): { from: number; to: number; open: boolean } {
   for (let d = 0; d < 5; d++) {
     const from = nyAt(t, 840, d);
     const dow = newYork(from).dow;
     if (dow === 0 || dow === 6) continue;
-    const to = nyAt(t, dow === 5 ? 960 : 1015, d);
+    const to = dow === 5 ? Math.min(nyAt(t, 960, d), Math.floor(from / DAY) * DAY + FRIDAY_LAST * 60) : nyAt(t, 1015, d);
     if (t < to) return { from, to, open: t >= from };
   }
   return { from: t, to: t, open: false };

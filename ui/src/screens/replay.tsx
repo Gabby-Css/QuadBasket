@@ -10,13 +10,17 @@ let kept: { days: number; result: LabResult; mode: string } | null = null;
 
 export function Replay() {
   const s = useStore();
-  const [days, setDays] = useState(kept?.days ?? 90);
+  const [picked, setDays] = useState(kept?.days ?? 60);
   const [res, setRes] = useState(kept);
   const [busy, setBusy] = useState<{ p: number; note: string } | null>(null);
   const [err, setErr] = useState('');
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const mode = `${s.settings.entry === 'smart' ? 'Smart' : 'Non-stop'}, ${cash(s.settings.target)} on ${s.settings.cash === 'each' ? 'each trade' : 'all four together'}, ${s.settings.pairs.join(', ')}`;
+  const smart = s.settings.entry === 'smart';
+  const n = s.settings.pairs.length;
+  const days = smart ? picked : Math.min(picked, 60);
+  const long = days > 60;
   const run = async () => {
     setErr(''); setBusy({ p: 0, note: 'Starting' }); s.replaying = true;
     try {
@@ -33,8 +37,9 @@ export function Replay() {
       <h1 class="page-title">Replay</h1>
       <Card>
         <p class="lead">Let the bot trade real past prices, right now. Your own practice balance does not change.</p>
-        <Pick label="Days to replay" value={days} set={setDays} options={[[7, '7'], [30, '30'], [90, '90'], [180, '180']]} />
-        <p class="hint">Uses your settings: {mode}.{days >= 90 ? ` Downloads about ${Math.round(days * 1.02 * s.settings.pairs.length * 0.085)} MB.` : ''}</p>
+        <Pick label="Days to replay" value={days} set={setDays} options={smart ? [[7, '7'], [30, '30'], [60, '60'], [180, '180']] : [[7, '7'], [30, '30'], [60, '60']]} />
+        <p class="hint">Uses your settings: {mode}.{` Downloads about ${Math.max(1, Math.round((days + 7) * n * (smart ? 0.021 : 0.1)))} MB.`}</p>
+        {long && <p class="hint">The first time takes about {Math.ceil(n * 2.2)} minutes, because the price server hands out old prices slowly. Keep the app open. After that it is quick.</p>}
         {busy ? <div class="busy" role="status"><progress max={1} value={busy.p} aria-label="Replay progress" /><span>{busy.note} <b class="num">{Math.round(busy.p * 100)}%</b></span></div>
           : <button type="button" class="main wide" disabled={s.feed.status !== 'live'} onClick={() => void run()}>{s.feed.status === 'live' ? 'Replay' : 'Waiting for a connection'}</button>}
         {err && <p class="error" role="alert">{err}</p>}

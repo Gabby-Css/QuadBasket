@@ -43,7 +43,7 @@ describe('a round', () => {
   });
   test('time limit and weekend close it', () => {
     const r = ready({ maxMinutes: 30 }); r.go(r.p); r.go(r.p, 1799); expect(r.round()).toBeTruthy(); r.go(r.p, 1); expect(r.bot.state.done[0].reason).toBe('time limit');
-    const f = ready({ maxMinutes: 1440 }, 1000, 1, Date.UTC(2026, 0, 16, 20) / 1000); f.go(f.p); f.go(f.p, 6298); expect(f.round()).toBeTruthy(); f.go(f.p, 2); expect(f.bot.state.done[0].reason).toBe('weekend');
+    const f = ready({ maxMinutes: 1440 }, 1000, 1, Date.UTC(2026, 0, 16, 20) / 1000); f.bot.earlyFriday = false; f.go(f.p); f.go(f.p, 6298); expect(f.round()).toBeTruthy(); f.go(f.p, 2); expect(f.bot.state.done[0].reason).toBe('weekend');
   });
   test('changing settings does not move an open round', () => {
     const r = ready(); r.go(r.p); r.bot.settings = { ...r.bot.settings, target: 50, maxLoss: 2, lot: 1 }; r.go(r.p + 0.0011); expect(r.bot.state.done[0].result).toBe(4);

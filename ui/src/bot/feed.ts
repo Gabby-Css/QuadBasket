@@ -5,7 +5,11 @@
 import type { Candle, PairId } from './engine';
 
 export const FEED_URL = 'wss://api.derivws.com/trading/v1/options/ws/public';
-const PAGE = 4900; // minutes per request, below the server's 5000
+const MOST = 2000; // the server never sends more candles than this in one answer, and keeps the latest ones
+const PAGE = 1990; // candles per request
+/** Prices older than about 60 days: the server answers 10 requests a minute. Measured on 28 December 2026. */
+const OLD = 58 * 86_400;
+const OLD_PER_MINUTE = 9;
 
 export type FeedStatus = 'connecting' | 'live' | 'offline';
 type Msg = Record<string, any>;
@@ -20,6 +24,12 @@ const num = (v: unknown) => (typeof v === 'number' || typeof v === 'string' ? Nu
 export function toCandle(c: Msg): Candle | null {
   const r = { t: num(c.epoch), o: num(c.open), h: num(c.high), l: num(c.low), c: num(c.close) };
   return Object.values(r).every((x) => Number.isFinite(x) && x > 0) && r.h >= r.l ? r : null;
+}
+
+/** Skips the closed hours between Saturday 00:00 and Sunday 20:00 GMT, where there is nothing to ask for. */
+export function afterWeekend(t: number) {
+  const week = (((t - 2 * 86_400) % 604_800) + 604_800) % 604_800; // seconds since Saturday 00:00 GMT
+  return week < 44 * 3600 ? t - week + 44 * 3600 : t;
 }
 
 export class Feed {
@@ -165,16 +175,35 @@ export class Feed {
   }
 
   /** One-minute candles between two times, oldest first, without repeats. */
-  async minutes(id: PairId, from: number, to: number, step?: (done: number) => void): Promise<Candle[]> {
+  minutes(id: PairId, from: number, to: number, step?: (done: number) => void) {
+    return this.candles(id, 60, from, to, step);
+  }
+
+  private asked: number[] = [];
+  /** Waits its turn before asking for old prices, so the server never has to refuse. */
+  private async pace(from: number) {
+    if (from > Date.now() / 1000 - OLD) return;
+    for (;;) {
+      this.asked = this.asked.filter((t) => Date.now() - t < 61_000);
+      if (this.asked.length < OLD_PER_MINUTE) break;
+      await new Promise((r) => setTimeout(r, 61_000 - (Date.now() - this.asked[0])));
+    }
+    this.asked.push(Date.now());
+  }
+
+  /** Candles of any size (in seconds) between two times, oldest first, without repeats. */
+  async candles(id: PairId, size: number, from: number, to: number, step?: (done: number) => void): Promise<Candle[]> {
     const out: Candle[] = [];
-    for (let a = Math.floor(from / 60) * 60; a < to; a += PAGE * 60) {
-      const b = Math.min(to, a + PAGE * 60);
+    for (let a = afterWeekend(Math.floor(from / size) * size); a < to; a = afterWeekend(a + PAGE * size)) {
+      const b = Math.min(to, a + PAGE * size);
       let got: Candle[] = [];
       for (let k = 0; ; k++) {
-        try { got = await this.page(id, 60, a, Math.floor(b), 5000); break; } catch (e) {
+        await this.pace(a);
+        try { got = await this.page(id, size, a, Math.floor(b), MOST); break; } catch (e) {
           const code = e instanceof FeedError ? e.code : '';
-          if (k >= 2 || code === 'lost') throw e;
-          await new Promise((r) => setTimeout(r, code === 'RateLimit' ? 4000 : 800));
+          if (code === 'lost' || k >= 3) throw e;
+          // Asking again too soon only makes the wait longer
+          await new Promise((r) => setTimeout(r, code === 'RateLimit' ? 61_000 : 800));
         }
       }
       for (const c of got) if (!out.length || c.t > out[out.length - 1].t) out.push(c);
@@ -191,7 +220,7 @@ export class Feed {
   }
 
   /** The latest 5-minute candles, for teaching the averages. */
-  fives(id: PairId, count = 1500, end: number | 'latest' = 'latest') {
+  fives(id: PairId, count = MOST, end: number | 'latest' = 'latest') {
     return this.page(id, 300, 0, end, count);
   }
 

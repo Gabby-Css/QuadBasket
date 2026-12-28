@@ -12,12 +12,7 @@ for (const [name, origin] of Object.entries(origins)) {
     const ask = (m) => new Promise((ok, no) => { const id = ++n; wait.set(id, ok); ws.send(JSON.stringify({ ...m, req_id: id })); setTimeout(() => no(new Error('no answer')), 20000); });
     say(true, `${name}: connected`);
     if (name !== 'android') { const m = await ask({ ping: 1 }); say(m.ping === 'pong', `${name}: ping`); ws.close(); continue; }
-    const now = Math.floor(Date.now() / 1000);
     for (const p of ['GBPUSD', 'AUDUSD', 'EURUSD', 'USDCAD']) {
-      const five = await ask({ ticks_history: 'frx' + p, style: 'candles', granularity: 300, adjust_start_time: 1, count: 1500, end: 'latest' });
-      say(five.candles?.length >= 1000, `${p}: ${five.candles?.length ?? five.error?.message} five-minute candles`);
-      const from = now - 20 * 86400; const one = await ask({ ticks_history: 'frx' + p, style: 'candles', granularity: 60, adjust_start_time: 1, count: 5000, start: from, end: String(from + 4900 * 60) });
-      const t = (one.candles ?? []).map((c) => c.epoch); say(t.length > 2000 && t.every((x, i) => !i || x > t[i - 1]), `${p}: ${t.length || one.error?.message} one-minute candles from 20 days ago, first ${t[0] - from}s after the start`);
       const live = await ask({ ticks_history: 'frx' + p, style: 'candles', granularity: 60, adjust_start_time: 1, count: 90, end: 'latest', subscribe: 1 }); say(!!live.subscription?.id, `${p}: live stream`);
     }
     await new Promise((r) => setTimeout(r, 8000)); const d = new Date().getUTCDay(); console.log(`${ticks} live prices in 8 seconds${d === 0 || d === 6 ? ' (weekend)' : ''}`); if (d > 0 && d < 5) say(ticks > 3, 'prices are moving');

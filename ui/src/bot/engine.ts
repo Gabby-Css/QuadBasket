@@ -5,7 +5,7 @@
  * Feed it one-minute candles (or live prices) in time order. Prices are middle prices.
  * It opens 4 practice trades as one round, cashes out at the target and waits for the next setup.
  */
-import { newYork } from './clock';
+import { FRIDAY_LAST, FRIDAY_OUT, gmt, newYork } from './clock';
 
 export const LEGS = 4;
 
@@ -158,6 +158,8 @@ export class Bot {
   state: BotState;
   settings: Settings;
   onEvent: (e: BotEvent) => void = () => {};
+  /** The app's price server stops on Friday at 20:55 GMT, which is an hour before most brokers in winter. */
+  earlyFriday = true;
 
   constructor(settings: Settings, state: BotState) {
     this.settings = settings;
@@ -324,7 +326,7 @@ export class Bot {
     }
     if (r.legs.some((l) => l.result == null)) {
       if (t - r.opened >= r.maxMinutes * 60) reason = 'time limit';
-      else if ((dow === 5 && minute >= 1005) || dow === 6) reason = 'weekend';
+      else if ((dow === 5 && (minute >= 1005 || (this.earlyFriday && gmt(t) >= FRIDAY_OUT))) || dow === 6) reason = 'weekend';
       else return;
       this.closeLegs(r, out, per, fee);
     }
@@ -386,7 +388,7 @@ export class Bot {
     if (s.dayPL <= (-s.balance * c.dayLossPct) / 100 || s.dayLosses >= c.dayLossRounds) return 'day';
     if (t < (s.pauseUntil[id] ?? 0)) return 'resting';
     const ny = newYork(t);
-    if (ny.dow === 6 || ny.dow === 0 || (ny.dow === 5 && ny.minute >= 960)) return 'weekend';
+    if (ny.dow === 6 || ny.dow === 0 || (ny.dow === 5 && (ny.minute >= 960 || (this.earlyFriday && gmt(t) >= FRIDAY_LAST)))) return 'weekend';
     if (ny.minute >= 1015 && ny.minute < 1140) return 'daychange';
     if (c.entry === 'smart' && (ny.minute < 840 || ny.minute >= 1015)) return 'hours';
     return '';

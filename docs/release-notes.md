@@ -18,7 +18,7 @@
 
 - The robot opens 4 trades as one round, cashes out at $1 on each trade and starts again.
 - Live prices, four markets, and a catch-up that works out what happened while the app was closed.
-- Replay: let the robot trade the last 7 to 180 days in about a minute.
+- Replay: let the robot trade the last 7 to 60 days in under a minute, or 180 days in a few minutes.
 - Safety limits: max loss per round, daily stop, and a lock after a long losing run.
 - A step-by-step guide in the app and as a PDF.
 
