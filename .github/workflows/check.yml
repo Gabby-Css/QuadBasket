@@ -1,48 +1,12 @@
 name: Side checks
 on:
   push: { branches: [probe] }
-permissions: { contents: write }
-env: { GITHUB_TOKEN: '${{ github.token }}' }
 jobs:
-  start:
-    runs-on: windows-latest
-    timeout-minutes: 30
+  deriv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 24 }
-      - shell: pwsh
-        run: ./scripts/compile-mql.ps1 -Out web
-      - name: Press Start bot against the real MetaTrader
-        shell: pwsh
-        timeout-minutes: 10
-        continue-on-error: true
-        run: |
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          New-Item -ItemType Directory -Force shots | Out-Null
-          function shot($n) {
-            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-            $img = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-            $g = [System.Drawing.Graphics]::FromImage($img)
-            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-            $img.Save("$PWD\shots\$n.png"); $g.Dispose(); $img.Dispose()
-          }
-          Copy-Item mt5\QuadBasket.mq5 web -Force
-          # a first ordinary start makes the data folder, as on a real PC
-          Start-Process 'C:\Program Files\MetaTrader 5\terminal64.exe'
-          Start-Sleep 45; shot '1-first-start'
-          Get-Process terminal64 -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 5
-          node scripts/try-start.cjs
-          shot '2-after-start'
-          $data = Get-Content data.txt
-          Write-Host "DATA $data"
-          Get-Content C:\ProgramData\QuadBasket\start-*.ini
-          foreach ($f in Get-ChildItem "$data\logs\*.log", "$data\MQL5\Logs\*.log" -ErrorAction SilentlyContinue) {
-            Write-Host "---- $($f.FullName)"
-            Get-Content $f -Encoding Unicode | Select-Object -Last 40
-          }
-          Get-ChildItem "$env:APPDATA\MetaQuotes\Terminal\Common\Files\QuadBasket" -ErrorAction SilentlyContinue
-      - name: Keep the pictures
-        if: always()
-        shell: bash
-        run: bash scripts/ci-shots.sh shots-setup shots
+      - run: node scripts/deriv-probe.mjs
