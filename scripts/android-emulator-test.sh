@@ -15,12 +15,20 @@ fail() {
   adb logcat -d > "$out/logcat.txt" || true
   echo "app process now: $(adb shell pidof $id | tr -d '\r' || true) (was ${pid:-none})"
   adb forward --list || true
+  # A fresh test phone may restart Google Play services, and Android then closes every app that was
+  # reading a font from it. That is not a fault in this app, so start over, once, and only for that.
+  if [ "${QB_ATTEMPT:-1}" = 1 ] && grep -qE "Killing [0-9]+:$id/.*depends on provider com\.google\.android\.gms/" "$out/logcat.txt"; then
+    echo "Play services restarted and Android closed the app with it. Trying once more in a minute."
+    adb forward --remove-all || true
+    sleep 60
+    QB_ATTEMPT=2 exec bash "$0" "$apk"
+  fi
   grep -E 'AndroidRuntime|FATAL|chromium|quadbasket|lowmemorykiller|ForegroundService|has died|Force stopping|ANR in' "$out/logcat.txt" | tail -120 || true
   exit 1
 }
 
 sleep 20 # a fresh test phone is busy for a while
-adb install -g "$apk"
+adb install -r -g "$apk"
 adb logcat -c
 adb shell am start -W -n $id/.MainActivity
 sleep 8
@@ -51,7 +59,7 @@ adb shell cmd statusbar expand-notifications; sleep 3; shot 3-notification; adb 
 adb shell am start -W -n $id/.MainActivity
 sleep 3
 shot 4-back
-page "window.QBNative.post(JSON.stringify({type:'background',on:false,text:''})), true"
+page "window.QBNative.post(JSON.stringify({type:'background',on:false,text:''})), true" || fail "could not switch the service off"
 sleep 3
 if foreground; then fail "the service did not stop"; fi
 
