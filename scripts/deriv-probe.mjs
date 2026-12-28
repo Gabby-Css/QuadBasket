@@ -1,21 +1,14 @@
-// Exness: can an app page call it, and what do the official docs say?
-for (const origin of ['qb://quadbasket', 'app://quadbasket', 'https://appassets.androidplatform.net']) {
-  for (const url of ['https://api.exness.com/v1/trading/access-point', 'https://api.exness.com/v1/configuration/accounts/1/account']) {
+const full = await (await fetch('https://www.exness-api.com/llms-full.txt')).text();
+console.log('SIZE', full.length);
+const lines = full.split('\n');
+let n = 0;
+const want = /gateway|dns widget|cors|from a browser|browser code|trial account|demo|public key|private key|PEM|32-byte|seed|access-point\b|ap-[0-9a-f]{6}|servers:|url: https|requests per|per second|getRateLimits|rate-limits|\/limits/i;
+for (let i = 0; i < lines.length && n < 140; i++) if (want.test(lines[i])) { console.log('DOC', i + ':', lines[i].trim().slice(0, 260)); n++; }
+for (const host of ['ap-4decef67.exness.com', 'api.exness.com', 'gateway.exness.com']) {
+  for (const origin of ['app://quadbasket', 'https://appassets.androidplatform.net']) {
     try {
-      const p = await fetch(url, { method: 'OPTIONS', headers: { Origin: origin, 'Access-Control-Request-Method': 'GET', 'Access-Control-Request-Headers': 'exn-api-key,exn-signature,exn-timestamp' } });
-      const r = await fetch(url, { headers: { Origin: origin } });
-      console.log('CORS', origin, url.slice(22), 'preflight', p.status, p.headers.get('access-control-allow-origin'), p.headers.get('access-control-allow-headers'), 'get', r.status, r.headers.get('access-control-allow-origin'), (await r.text()).slice(0, 200));
-    } catch (e) { console.log('CORS', origin, url, 'fail', e.cause?.code || e.message); }
+      const p = await fetch(`https://${host}/v1/configuration/accounts/123456/account`, { method: 'OPTIONS', headers: { Origin: origin, 'Access-Control-Request-Method': 'GET', 'Access-Control-Request-Headers': 'exn-api-key,exn-data,exn-sign,exn-timestamp,exn-idempotency-key,exn-sign-version' } });
+      console.log('CORS', host, origin, p.status, p.headers.get('access-control-allow-origin'), p.headers.get('access-control-allow-headers'));
+    } catch (e) { console.log('CORS', host, 'fail', e.cause?.code || e.message); }
   }
-}
-const seen = new Set();
-const text = (h) => h.replace(/<(script|style)[\s\S]*?<\/\1>/g, ' ').replace(/<\/(p|li|h\d|tr|pre|div)>/g, '\n').replace(/<[^>]+>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
-for (const path of ['/llms.txt', '/authentication/request-signing', '/authentication/api-key-and-host-setup', '/documentation/core-concepts', '/documentation/send-first-request', '/documentation/api-configuration-and-limits', '/sitemap.xml']) {
-  try {
-    const r = await fetch('https://www.exness-api.com' + path);
-    const b = await r.text();
-    console.log('PAGE', path, r.status, b.length);
-    const t = path.endsWith('.xml') || path.endsWith('.txt') ? b : text(b);
-    for (const line of t.slice(0, 6000).split('\n')) console.log('DOC', line);
-  } catch (e) { console.log('PAGE', path, e.message); }
 }
