@@ -1,0 +1,80 @@
+name: Side checks
+on:
+  push: { branches: [probe] }
+permissions: { contents: write }
+env: { GITHUB_TOKEN: '${{ github.token }}' }
+jobs:
+  robot:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Compile the robot with the real MetaEditor
+        shell: pwsh
+        run: ./scripts/compile-mql.ps1 -Out ex5
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: ex5, path: ex5, if-no-files-found: error }
+
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 24 }
+      - shell: bash
+        run: |
+          (cd ui && npm ci && npm run build) && cp -r ui/dist desktop/web
+          cd desktop && npm ci && npx electron-builder --win nsis --publish never
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+      - name: Pictures of each setup page
+        shell: pwsh
+        continue-on-error: true
+        timeout-minutes: 6
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          New-Item -ItemType Directory -Force shots | Out-Null
+          function shot($n) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $img = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($img)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $img.Save("$PWD\shots\$n.png"); $g.Dispose(); $img.Dispose()
+          }
+          $p = Start-Process (Get-ChildItem desktop/out/*-setup.exe).FullName -PassThru
+          Start-Sleep 12
+          $w = New-Object -ComObject WScript.Shell
+          $null = $w.AppActivate('QuadBasket Setup'); Start-Sleep 1
+          shot '1-notice'
+          $w.SendKeys('%a'); Start-Sleep 3; shot '2-who'
+          $w.SendKeys('{ENTER}'); Start-Sleep 3; shot '3-folder'
+          $w.SendKeys('{ENTER}'); Start-Sleep 3; shot '4-options'
+          $w.SendKeys('{ENTER}'); Start-Sleep 45; shot '5-finish'
+          Get-Process | Where-Object { $_.ProcessName -like '*setup*' } | Stop-Process -Force
+      - name: Silent install, with and without the choices
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          $setup = (Get-ChildItem desktop/out/*-setup.exe).FullName
+          $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+          function install($a) {
+            $p = Start-Process $setup -ArgumentList $a -PassThru
+            if (-not $p.WaitForExit(240000)) { throw 'The installer did not finish' }
+          }
+          function links { @(Get-ChildItem "$([Environment]::GetFolderPath('Desktop'))\QuadBasket.lnk", "$env:PUBLIC\Desktop\QuadBasket.lnk" -ErrorAction SilentlyContinue).Count }
+          function startup { $null -ne (Get-ItemProperty $run -Name QuadBasket -ErrorAction SilentlyContinue) }
+          install '/S','/currentuser'
+          if ((links) -lt 1) { throw 'No desktop icon after a plain install' }
+          if (startup) { throw 'Start with Windows was switched on without asking' }
+          install '/S','/currentuser','/NODESKTOP','/STARTUP'
+          Write-Host "desktop icons: $(links)  startup: $(startup)"
+          if ((links) -ne 0) { throw '/NODESKTOP left the desktop icon' }
+          if (-not (startup)) { throw '/STARTUP did nothing' }
+          $un = Get-ChildItem "$env:LOCALAPPDATA\Programs\*\Uninstall QuadBasket.exe" | Select-Object -First 1
+          $p = Start-Process $un.FullName -ArgumentList '/S','/currentuser' -PassThru; $p.WaitForExit(120000) | Out-Null; Start-Sleep 15
+          if (startup) { throw 'Uninstalling left the start-up entry' }
+          Write-Host 'Install choices work'
+      - name: Keep the pictures
+        if: always()
+        shell: bash
+        run: bash scripts/ci-shots.sh shots-setup shots

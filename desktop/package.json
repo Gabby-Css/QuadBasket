@@ -29,6 +29,9 @@
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
+      "include": "res/installer.nsh",
+      "license": "res/license.txt",
+      "createDesktopShortcut": true,
       "artifactName": "QuadBasket-${version}-windows-setup.${ext}",
       "deleteAppDataOnUninstall": false
     },
