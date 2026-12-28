@@ -1,10 +1,10 @@
-// Fetch Deriv's published message formats, one JSON per line.
-const names = ['buy_request', 'buy_response', 'sell_request', 'sell_response', 'proposal_request', 'proposal_response', 'proposal_open_contract_request', 'proposal_open_contract_response', 'balance_request', 'balance_response', 'portfolio_request', 'portfolio_response', 'profit_table_request', 'profit_table_response', 'ticks_history_request', 'ping_request', 'forget_request', 'contract_update_request', 'statement_response'];
-for (const f of names) {
-  const r = await fetch(`https://developers.deriv.com/schemas/${f}.schema.json`);
-  console.log('SCHEMA', f, r.status, r.ok ? JSON.stringify(await r.json()) : '');
+const ws = new WebSocket('wss://api.derivws.com/trading/v1/options/ws/public');
+let n = 0; const waiting = new Map();
+ws.onmessage = (m) => { const d = JSON.parse(m.data); waiting.get(d.req_id)?.(d); };
+const ask = (msg) => new Promise((ok) => { const id = ++n; waiting.set(id, ok); ws.send(JSON.stringify({ ...msg, req_id: id })); setTimeout(() => ok({ timeout: true }), 15000); });
+await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; });
+for (const s of ['frxAUDUSD', 'frxUSDCAD', 'frxEURUSD', 'frxGBPUSD']) {
+  const p = await ask({ proposal: 1, amount: 5, basis: 'stake', contract_type: 'MULTUP', currency: 'USD', underlying_symbol: s, multiplier: 200, limit_order: { take_profit: 1, stop_loss: 3 } });
+  console.log('PAIR', s, JSON.stringify(p.proposal ? { c: p.proposal.commission, spot: p.proposal.spot, tp: p.proposal.limit_order.take_profit.value, sl: p.proposal.limit_order.stop_loss.value, v: p.proposal.validation_params } : p.error || p));
 }
-for (const f of ['websocket', 'get-accounts', 'oauth']) {
-  const r = await fetch(`https://developers.deriv.com/llms/${f}.md`);
-  console.log('DOC', f, r.status, JSON.stringify(r.ok ? await r.text() : ''));
-}
+ws.close();
