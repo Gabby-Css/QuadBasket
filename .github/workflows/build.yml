@@ -1,0 +1,181 @@
+name: Build all apps
+# Builds every installer and leaves the files on side branches. The Release workflow publishes them.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency: { group: build-all, cancel-in-progress: true }
+permissions: { contents: read }
+env: { GITHUB_TOKEN: '${{ github.token }}' }
+jobs:
+  ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 24 }
+      - run: cd ui && npm ci && npm run typecheck && npm test && npm run build
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: ui, path: ui/dist, retention-days: 3, if-no-files-found: error }
+
+  prices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 24 }
+      - run: node scripts/live-check.mjs
+
+  android:
+    needs: ui
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: ui, path: android/app/src/main/assets/web }
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        with: { gradle-version: '8.10.2' }
+      - name: Signing key, if the repository has one
+        env:
+          KEY_B64: '${{ secrets.QB_KEYSTORE_B64 }}'
+          KEY_PASS: '${{ secrets.QB_KEYSTORE_PASS }}'
+          KEY_ALIAS: '${{ secrets.QB_KEY_ALIAS }}'
+        run: |
+          if [ -n "$KEY_B64" ] && [ -n "$KEY_PASS" ] && [ -n "$KEY_ALIAS" ]; then
+            echo "$KEY_B64" | base64 -d > "$RUNNER_TEMP/qb.keystore"
+            echo "QB_KEYSTORE=$RUNNER_TEMP/qb.keystore" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No signing secrets: the release APK will be unsigned and cannot be installed until it is signed."
+          fi
+      - name: APKs
+        env:
+          QB_KEYSTORE_PASS: '${{ secrets.QB_KEYSTORE_PASS }}'
+          QB_KEY_ALIAS: '${{ secrets.QB_KEY_ALIAS }}'
+        run: |
+          V=$(cat VERSION); CODE=$(echo "$V" | awk -F. '{print $1*10000+$2*100+$3}')
+          (cd android && gradle :app:assembleDebug :app:assembleRelease -PqbVersion="$V" -PqbCode="$CODE")
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/3* | sort -V | tail -1)"; out=android/app/build/outputs/apk/release
+          mkdir files
+          if [ -n "${QB_KEYSTORE:-}" ]; then
+            "$tools/apksigner" verify --print-certs "$out/app-release.apk"
+            cp "$out/app-release.apk" "files/QuadBasket-$V-android.apk"
+          else
+            cp "$out/app-release-unsigned.apk" "files/QuadBasket-$V-android.unsigned.apk"
+            cp "$tools/lib/apksigner.jar" files/
+          fi
+          "$tools/aapt2" dump badging files/*.apk | grep -E "^package|permission|sdkVersion|targetSdk|debuggable" || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: android, path: files, retention-days: 14, if-no-files-found: error }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: android-debug, path: android/app/build/outputs/apk/debug/app-debug.apk, retention-days: 3, if-no-files-found: error }
+      - run: bash scripts/ci-hand-over.sh android files/*
+
+  android-smoke:
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: android-debug, path: debug-apk }
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_5
+          target: google_apis
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash scripts/android-emulator-test.sh debug-apk/app-debug.apk
+      - name: Keep the screenshots on a side branch
+        if: always()
+        run: bash scripts/ci-shots.sh shots-android android-test-output
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with: { name: android-test-output, path: android-test-output, retention-days: 5 }
+
+  windows:
+    needs: ui
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions: { contents: write }
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: ui, path: desktop/web }
+      - run: cd desktop && npm version --no-git-tag-version --allow-same-version "$(cat ../VERSION)" && npm ci && npx electron-builder --win --publish never
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+      - name: Install with the setup program
+        shell: pwsh
+        timeout-minutes: 6
+        run: |
+          $setup = (Get-ChildItem desktop/out/*-setup.exe).FullName
+          $p = Start-Process $setup -ArgumentList '/S','/D=C:\QuadBasket Test' -PassThru
+          if (-not $p.WaitForExit(300000)) { throw 'The installer did not finish' }
+          Get-ChildItem 'C:\QuadBasket Test' | Select-Object -First 12 Name, Length
+      - name: Drive the installed app
+        timeout-minutes: 8
+        run: cd desktop && MSYS_NO_PATHCONV=1 node test/smoke.mjs 'C:\QuadBasket Test\QuadBasket.exe'
+      - name: Keep the screenshots on a side branch
+        if: always()
+        run: bash scripts/ci-shots.sh shots-windows desktop/test/shots
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: windows, path: 'desktop/out/QuadBasket-*.exe', retention-days: 14, if-no-files-found: error }
+      - run: bash scripts/ci-hand-over.sh windows desktop/out/QuadBasket-*.exe
+
+  ios:
+    needs: ui
+    runs-on: macos-26
+    timeout-minutes: 30
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: ui, path: ios/web }
+      - name: Xcode project
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+          echo "MARKETING_VERSION=$(cat VERSION)" >> "$GITHUB_ENV"
+          cd ios && MARKETING_VERSION=$(cat ../VERSION) xcodegen generate
+      - name: Unsigned IPA
+        run: |
+          set -o pipefail
+          cd ios
+          xcodebuild -project QuadBasket.xcodeproj -scheme QuadBasket -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build/device CODE_SIGNING_ALLOWED=NO build 2>&1 | tail -n 40
+          app=build/device/Build/Products/Release-iphoneos/QuadBasket.app
+          test -f "$app/web/index.html"
+          mkdir -p ipa/Payload && cp -R "$app" ipa/Payload/
+          (cd ipa && zip -qry "../QuadBasket-$MARKETING_VERSION-ios-unsigned.ipa" Payload)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: ios, path: 'ios/QuadBasket-*.ipa', retention-days: 14, if-no-files-found: error }
+      - run: bash scripts/ci-hand-over.sh ios ios/QuadBasket-*-ios-unsigned.ipa
+      - name: Try it in a simulator
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          set -o pipefail
+          (cd ios && xcodebuild -project QuadBasket.xcodeproj -scheme QuadBasket -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build/sim ARCHS=arm64 ONLY_ACTIVE_ARCH=YES build 2>&1 | tail -n 40)
+          bash scripts/ios-smoke.sh ios/build/sim/Build/Products/Debug-iphonesimulator/QuadBasket.app "$RUNNER_TEMP/smoke"
+      - name: Keep the screenshots on a side branch
+        if: always()
+        continue-on-error: true
+        run: bash scripts/ci-shots.sh shots-ios "$RUNNER_TEMP/smoke"

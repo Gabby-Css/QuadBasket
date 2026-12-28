@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.QB.Mode" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.QuadBasket" parent="Theme.QB.Mode">
+        <item name="android:windowBackground">@color/qb_bg</item>
+        <item name="android:colorBackground">@color/qb_bg</item>
+    </style>
+</resources>

@@ -1,0 +1,14 @@
+# Prices
+Live and past prices come from the public price server of Deriv. QuadBasket is an independent project and not connected to Deriv or MetaQuotes. MetaTrader is a trademark of MetaQuotes.
+
+# Ideas
+The safety rules follow lessons from open projects on GitHub: freqtrade, EarnForex PositionSizer, EA31337, geraked/metatrader5 and Carm1ne6/quant-strategies. No code was copied from them.
+
+# Software
+Preact, MIT licence, Copyright (c) 2015-present Jason Miller.
+
+# Fonts
+Bricolage Grotesque, Copyright 2022 The Bricolage Grotesque Project Authors, and Instrument Sans, Copyright 2022 The Instrument Sans Project Authors. Both under the SIL Open Font License 1.1 (openfontlicense.org).
+
+# Windows version
+Electron, MIT licence, Copyright (c) Electron contributors, Copyright (c) 2013-2020 GitHub Inc. It contains Chromium and other parts; their licences are in the LICENSES.chromium.html file next to the app.

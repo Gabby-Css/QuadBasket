@@ -1,0 +1,51 @@
+{
+  "name": "quadbasket",
+  "productName": "QuadBasket",
+  "version": "1.0.0",
+  "description": "A practice trading bot that runs four baskets.",
+  "author": "Gabby",
+  "homepage": "https://github.com/Gabby-Css/QuadBasket",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --publish never"
+  },
+  "build": {
+    "appId": "com.gabbycss.quadbasket",
+    "productName": "QuadBasket",
+    "files": ["main.js", "preload.js", "tray.png", "web/**/*", "!node_modules/**/*"],
+    "asar": true,
+    "electronLanguages": ["en-US"],
+    "directories": { "output": "out", "buildResources": "res" },
+    "win": {
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ],
+      "icon": "res/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "QuadBasket-${version}-windows-setup.${ext}",
+      "deleteAppDataOnUninstall": false
+    },
+    "portable": { "artifactName": "QuadBasket-${version}-windows-portable.${ext}" },
+    "linux": {
+      "target": [{ "target": "dir", "arch": ["x64"] }],
+      "icon": "res/icons",
+      "category": "Finance",
+      "executableName": "quadbasket"
+    },
+    "afterPack": "./pack.js",
+    "publish": null
+  },
+  "devDependencies": {
+    "@electron/fuses": "^2.1.3",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.66.1"
+  }
+}

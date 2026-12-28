@@ -1,0 +1,8 @@
+node_modules/
+ui/dist/
+ui/public/QuadBasket-Guide.pdf
+ui/public/QuadBasket.mq5
+*.keystore
+*.jks
+.env*
+.DS_Store

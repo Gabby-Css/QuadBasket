@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.QuadBasket" parent="Theme.QB.Mode">
+        <item name="android:windowBackground">@color/qb_bg</item>
+        <item name="android:colorBackground">@color/qb_bg</item>
+        <item name="android:windowSplashScreenBackground">@color/qb_bg</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+    </style>
+</resources>

@@ -1,0 +1,23 @@
+Last changed: 28 December 2026
+
+**Short version: the app keeps everything on your device and collects nothing about you.**
+
+# What is stored
+Your settings, practice balance and finished rounds are saved only on this device. There is no account, no sign-up, no advertising and no tracking.
+
+# What goes over the internet
+To show prices, the app connects to the public price server of Deriv (api.derivws.com). Like every website, that server can see your internet address (IP) and which currency pairs are asked for. The app sends no name, no email and no results. Deriv has its own privacy policy. QuadBasket is not made by Deriv and is not connected to it.
+
+Links you tap (help page, releases) open in your browser on GitHub.
+
+# Permissions
+Notifications: only if you switch on Alerts. On Android, "keep running" uses a silent notice, a short vibration, and keeps the phone from sleeping fully while it is on.
+
+# Deleting your data
+Settings, then "Erase everything from this device", removes all of it. Uninstalling the app does too. Because nothing is stored anywhere else, there is nothing for us to delete or hand over.
+
+# Children
+The app is meant for people aged 18 or older.
+
+# Questions
+Write on the help page: github.com/Gabby-Css/QuadBasket/issues. Do not put private details there, because everyone can read it.

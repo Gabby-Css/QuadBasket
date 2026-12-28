@@ -1,0 +1,33 @@
+name: Release
+# Push the commit to the "release" branch, or press "Run workflow", after "Build all apps" has finished for it.
+on:
+  push:
+    branches: [release]
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env: { GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Collect the files and check them
+        run: |
+          V=$(cat VERSION)
+          for part in android windows ios; do
+            bash scripts/collect.sh "$part" out
+            built="$(git log -1 --format=%s FETCH_HEAD)"
+            [ "$built" = "Files from $GITHUB_SHA" ] || { echo "::error::files-$part is from another commit ($built). Run Build all apps first."; exit 1; }
+          done
+          # An APK signed outside this workflow can be left on the files-signed branch.
+          if [ ! -f "out/QuadBasket-$V-android.apk" ] && git ls-remote --exit-code origin refs/heads/files-signed > /dev/null; then
+            bash scripts/collect.sh signed out
+          fi
+          [ -f "out/QuadBasket-$V-android.apk" ] || { echo "::error::There is no signed APK. Add the secrets QB_KEYSTORE_B64, QB_KEYSTORE_PASS and QB_KEY_ALIAS and build again."; exit 1; }
+          rm -f out/*.unsigned.apk out/apksigner.jar
+          for f in "QuadBasket-$V-windows-setup.exe" "QuadBasket-$V-windows-portable.exe" "QuadBasket-$V-ios-unsigned.ipa"; do test -f "out/$f"; done
+          cp docs/QuadBasket-Guide.pdf mt5/QuadBasket.mq5 out/
+          (cd out && sha256sum -- * > ../SHA256SUMS.txt) && mv SHA256SUMS.txt out/
+          ls -l out; cat out/SHA256SUMS.txt
+      - run: gh release create "v$(cat VERSION)" out/* --target "$GITHUB_SHA" --title "QuadBasket $(cat VERSION)" --notes-file docs/release-notes.md

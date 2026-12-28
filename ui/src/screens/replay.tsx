@@ -1,0 +1,64 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { replay, type LabResult } from '../bot/lab';
+import { cash, dayName, signed, tone } from '../format';
+import { RECORD } from '../record';
+import { useStore } from '../store';
+import { Card, MoneyChart, Pick } from '../ui/bits';
+import { RoundList, Stats } from './rounds';
+
+let kept: { days: number; result: LabResult; mode: string } | null = null;
+
+export function Replay() {
+  const s = useStore();
+  const [days, setDays] = useState(kept?.days ?? 90);
+  const [res, setRes] = useState(kept);
+  const [busy, setBusy] = useState<{ p: number; note: string } | null>(null);
+  const [err, setErr] = useState('');
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const mode = `${s.settings.entry === 'smart' ? 'Smart' : 'Non-stop'}, ${cash(s.settings.target)} on ${s.settings.cash === 'each' ? 'each trade' : 'all four together'}, ${s.settings.pairs.join(', ')}`;
+  const run = async () => {
+    setErr(''); setBusy({ p: 0, note: 'Starting' }); s.replaying = true;
+    try {
+      const r = await replay(s.feed, s.settings, s.prefs.startBalance, days, (p, note) => setBusy({ p, note }), () => alive.current);
+      if (r) { kept = { days, result: r, mode }; setRes(kept); }
+    } catch { setErr(s.feed.status === 'live' ? 'The price server did not answer. Please try again.' : 'You are offline. Connect to the internet and try again.'); }
+    s.replaying = false;
+    if (alive.current) setBusy(null);
+  };
+  const r = res?.result;
+  const R = RECORD;
+  return (
+    <div class="page">
+      <h1 class="page-title">Replay</h1>
+      <Card>
+        <p class="lead">Let the bot trade real past prices, right now. Your own practice balance does not change.</p>
+        <Pick label="Days to replay" value={days} set={setDays} options={[[7, '7'], [30, '30'], [90, '90'], [180, '180']]} />
+        <p class="hint">Uses your settings: {mode}.{days >= 90 ? ` Downloads about ${Math.round(days * 1.02 * s.settings.pairs.length * 0.085)} MB.` : ''}</p>
+        {busy ? <div class="busy" role="status"><progress max={1} value={busy.p} aria-label="Replay progress" /><span>{busy.note} <b class="num">{Math.round(busy.p * 100)}%</b></span></div>
+          : <button type="button" class="main wide" disabled={s.feed.status !== 'live'} onClick={() => void run()}>{s.feed.status === 'live' ? 'Replay' : 'Waiting for a connection'}</button>}
+        {err && <p class="error" role="alert">{err}</p>}
+      </Card>
+      {r && !busy && (
+        <Card title={`The last ${res.days} days`}>
+          <p class="hint">{res.mode}</p>
+          {r.done.length ? <>
+            <Stats done={r.done} start={r.start} />
+            <MoneyChart lines={[{ name: 'Balance', kind: 'main', values: [r.start, ...r.done.map((d) => d.balance)] }]} labels={[dayName(r.from), ...r.done.map((d) => dayName(d.closed))]} base={r.start} summary={`Replay from ${cash(r.start)} to ${cash(r.end)}`} />
+            {r.stopped && <p class="note warn">{r.stopped === 'locked' ? 'The bot locked itself during this replay, because the total loss limit was reached.' : 'The balance became too small to go on with these settings.'}</p>}
+            {Object.keys(r.perPair).length > 1 && <ul class="per">{Object.entries(r.perPair).map(([k, v]) => <li key={k}><span>{k}</span><b class={'num ' + tone(v)}>{signed(v)}</b></li>)}</ul>}
+            <details><summary>See the {r.done.length} rounds</summary><RoundList done={r.done} /></details>
+          </> : <p class="lead">The bot opened no rounds in this time. In Smart mode that can happen. Try a longer time.</p>}
+          <p class="note">A good replay does not promise a good future.</p>
+        </Card>
+      )}
+      <Card title="The long test">
+        <p class="lead">More than 15 years, 3 markets, smallest trade size, spread and estimated overnight fees taken off.</p>
+        <MoneyChart plus lines={[{ name: '$1 on each trade', kind: 'main', values: R.each.line }, { name: '$1 on all four together', kind: 'soft', values: R.total.line }]} labels={R.years.map(String)} summary="Profit added up from 2005 to 2020. One dollar on each trade ends at plus 442 dollars. One dollar on all four together ends at plus 51 dollars." />
+        <table><caption>What happened after that, on EURUSD, May 2020 to 2025</caption><thead><tr><th>Cash out on</th><th>Rounds</th><th>Won</th><th>Result</th></tr></thead>
+          <tbody><tr><td>Each trade</td><td class="num">{R.recent.each.rounds}</td><td class="num">{R.recent.each.won}%</td><td class="num">{signed(R.recent.each.net)}</td></tr><tr><td>All together</td><td class="num">{R.recent.total.rounds}</td><td class="num">{R.recent.total.won}%</td><td class="num">{signed(R.recent.total.net)}</td></tr></tbody></table>
+        <p class="note warn">Winning often is not the same as making money. The second line won 82% of its rounds and still lost.</p>
+      </Card>
+    </div>
+  );
+}
