@@ -13,7 +13,9 @@ fail() {
   echo "FAILED: $1"
   shot fail || true
   adb logcat -d > "$out/logcat.txt" || true
-  grep -E 'AndroidRuntime|FATAL|chromium|quadbasket' "$out/logcat.txt" | tail -80 || true
+  echo "app process now: $(adb shell pidof $id | tr -d '\r' || true) (was ${pid:-none})"
+  adb forward --list || true
+  grep -E 'AndroidRuntime|FATAL|chromium|quadbasket|lowmemorykiller|ForegroundService|has died|Force stopping|ANR in' "$out/logcat.txt" | tail -120 || true
   exit 1
 }
 
@@ -32,7 +34,7 @@ page "window.QB_SHELL?.platform === 'android' && document.title.includes('QuadBa
 
 # The page reports its own background choice shortly after it starts, so wait for that first.
 sleep 15
-page "window.QBNative.post(JSON.stringify({type:'background',on:true,text:'Smoke test'})), window.__ticks = 0, setInterval(() => window.__ticks++, 100), true"
+page "window.QBNative.post(JSON.stringify({type:'background',on:true,text:'Smoke test'})), window.__ticks = 0, setInterval(() => window.__ticks++, 100), true" || fail "could not switch the service on"
 sleep 3
 # (Outputs are read into a variable first: grep -q on a live pipe can fail it under pipefail.)
 foreground() { local s; s="$(adb shell dumpsys activity services $id)"; [[ "$s" == *isForeground=true* ]]; }
