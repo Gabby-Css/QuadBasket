@@ -1,0 +1,11 @@
+QuadBasket - please read before you install
+
+1. QuadBasket starts in practice mode with pretend money.
+2. Trading real money is risky. You can lose money, including all of it.
+3. No profit is promised. In tests on 2020-2025 prices the strategy about broke even.
+4. Real accounts work only through MetaTrader 5, and stay locked until you
+   unlock them yourself in the robot's settings.
+5. Try a demo account for at least 3 months first.
+6. This is not financial advice. You are responsible for your own trades.
+
+Choose I Agree to continue.

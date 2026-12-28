@@ -1,0 +1,62 @@
+/* Real account (MetaTrader 5). Colours come from styles.css. */
+.account { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; width: 100%; max-width: 1180px; }
+.acc-head { display: grid; gap: 4px; justify-items: start; }
+.acc-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
+.acc-main, .acc-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; }
+
+.acc-risk { box-shadow: inset 0 0 0 2px var(--straw); gap: 8px; }
+.acc-risk h2 { display: flex; align-items: center; gap: 10px; } .acc-risk h2 .icon { color: var(--straw-2); }
+[data-theme='dark'] .acc-risk h2 .icon { color: var(--straw); }
+
+.account .steps b { font-weight: 700; }
+.steps li.done::before { content: '✓'; background: var(--juice); color: #04261a; }
+.acc-hand .steps { margin-top: 4px; }
+.acc-add { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 8px; }
+.acc-add .note { flex-basis: 100%; }
+
+.acc-term { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 16px; border-radius: 18px; box-shadow: inset 0 0 0 1px var(--edge-2); }
+.acc-term-name { display: grid; } .acc-term-name span { overflow-wrap: anywhere; }
+.acc-go { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+.acc-go label { display: grid; gap: 4px; font-weight: 600; }
+.acc-go input { width: 100%; min-height: 54px; padding: 0 14px; border: 0; border-radius: 14px; background: var(--well); color: var(--ink); font: 650 1.125rem var(--body); box-shadow: inset 0 0 0 2px var(--edge-2); }
+.acc-go input[aria-invalid='true'] { box-shadow: inset 0 0 0 2px var(--down); }
+.acc-go .main { min-height: 54px; padding: 0 30px; font-size: 1.125rem; }
+.acc-wait { display: flex; align-items: center; gap: 10px; color: var(--dim); font-weight: 600; }
+.acc-wait i { flex: none; width: 16px; height: 16px; border-radius: 50%; border: 3px solid var(--edge-2); border-top-color: var(--straw); animation: acc-spin .9s linear infinite; }
+@keyframes acc-spin { to { transform: rotate(360deg); } }
+
+.acc-account.is-real { box-shadow: inset 0 0 0 3px #e0442f; }
+.acc-real { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: #b92515; color: #fff; }
+.acc-real b { font-weight: 800; }
+.card > header h2 { overflow-wrap: anywhere; }
+.acc-badge { flex: none; padding: 6px 16px; border-radius: 99px; font: 800 .875rem var(--head); letter-spacing: .08em; }
+.acc-badge.demo { background: var(--up-soft); color: var(--up); box-shadow: inset 0 0 0 1.500px currentColor; }
+.acc-badge.real { background: #b92515; color: #fff; }
+.acc-money { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.acc-money dt { color: var(--dim); font-size: .9375rem; } .acc-money dd { font: 700 2rem/1.15 var(--head); overflow-wrap: anywhere; }
+
+.acc-bot { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; border-top: 1px solid var(--edge); padding-top: 14px; }
+.acc-bot > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.acc-bot h3 { font-size: 1.125rem; }
+.acc-run { display: inline-flex; align-items: center; gap: 8px; color: var(--dim); font-size: .875rem; font-weight: 600; }
+.acc-run i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--down); }
+.acc-run.on i { border: 0; background: var(--juice); }
+.acc-says { padding: 12px 14px; border-radius: 14px; background: var(--well); font-weight: 600; overflow-wrap: anywhere; }
+.acc-round { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.acc-baskets .basket b { display: none; }
+.acc-baskets .basket svg { max-width: 104px; margin-bottom: 4px; }
+.acc-net { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; } .acc-net span { color: var(--dim); }
+.acc-bot.off .acc-round, .acc-bot.off .stats, .acc-bot.off .acc-says { opacity: .6; }
+.acc-more > summary { min-height: 32px; } .acc-more[open] > summary { margin-bottom: 0; }
+.acc-more:not([open]) { display: block; }
+
+/* On phones and narrow windows the way in and out is through Settings */
+nav .wide-only { display: none; }
+@media (min-width: 760px) {
+  nav .wide-only { display: flex; margin-top: 10px; }
+  .account .acc-back { display: none; }
+}
+@media (min-width: 1040px) {
+  .acc-cols { grid-template-columns: minmax(0, 1.600fr) minmax(300px, 1fr); grid-template-areas: 'main risk' 'main side'; grid-template-rows: auto 1fr; }
+  .acc-risk { grid-area: risk; } .acc-main { grid-area: main; } .acc-side { grid-area: side; }
+}

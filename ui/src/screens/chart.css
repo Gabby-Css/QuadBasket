@@ -1,0 +1,53 @@
+/* The chart screen. Colours come from styles.css; only the two averages add their own (checked for colour blindness). */
+:root { --ema-fast: #b88416; --ema-slow: #5a8cf5; }
+[data-theme='light'] { --ema-fast: #b87712; --ema-slow: #3553d6; }
+
+/* A market row on Home: the whole row opens the chart */
+.markets li { position: relative; }
+.market-open { position: absolute; inset: 0 -8px; width: calc(100% + 16px); border-radius: 12px; }
+.market-open:active { background: var(--edge); }
+@media (hover: hover) { .market-open:hover { background: var(--edge); } }
+
+.trade { position: fixed; inset: 0; width: 100%; height: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; overflow: auto; background: var(--bg); color: var(--ink);
+  padding: calc(8px + var(--in-top)) calc(10px + var(--in-right)) calc(10px + var(--in-bottom)) calc(10px + var(--in-left)); }
+.trade[open] { display: flex; flex-direction: column; gap: 8px; }
+.trade > * { flex: none; min-width: 0; }
+.trade-head { display: flex; align-items: center; gap: 6px; }
+.trade-head .ghost { flex: none; background: var(--card); }
+.trade-name { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; padding-left: 6px; }
+.trade-name h2 { font-size: 1.25rem; }
+.trade-name span { color: var(--dim); font-size: .875rem; line-height: 1.25; }
+.trade-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; padding: 0 4px; }
+.trade-price { display: grid; line-height: 1.25; }
+.trade-price span { font-size: .875rem; font-weight: 600; color: var(--dim); } .trade-price span.up { color: var(--up); } .trade-price span.down { color: var(--down); }
+.trade-bar .pick { flex: 0 1 220px; min-width: min(100%, 180px); gap: 0; }
+.trade-bar .pick legend, .trade-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.trade-legend { display: grid; gap: 2px; padding: 0 4px; color: var(--dim); font-size: .8125rem; line-height: 1.4; }
+.trade-legend p { display: flex; flex-wrap: wrap; column-gap: 11px; }
+.trade-legend b { color: var(--ink); font-weight: 600; }
+.trade-key::before { content: ''; display: inline-block; width: 12px; margin-right: 5px; vertical-align: middle; border-top: 3px solid var(--ema-fast); }
+.trade-key.slow::before { border-color: var(--ema-slow); } .trade-key.power::before { border-color: var(--ink); }
+.trade-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 12px; border-radius: 12px; background: var(--well); box-shadow: inset 4px 0 0 var(--straw); font-size: .875rem; }
+
+.trade > .trade-stage { position: relative; flex: 1 0 300px; overflow: hidden; border-radius: 18px; background: var(--card); }
+.trade-canvas { position: absolute; inset: 6px 2px 4px 4px; border-radius: 12px; }
+.trade-canvas:focus-visible { outline-offset: -2px; }
+/* the chart library lays itself out with a table, which must not pick up the app's table style */
+.trade-canvas table { width: auto; font-size: inherit; border-spacing: 0; }
+.trade-canvas tr, .trade-canvas td { padding: 0; border: 0; }
+.trade-cover { position: absolute; z-index: 3; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 20px; text-align: center; background: var(--card); }
+.trade-cover p { color: var(--dim); max-width: 34ch; }
+.trade-spin { width: 34px; height: 34px; border-radius: 50%; border: 4px solid var(--well); border-top-color: var(--straw); animation: trade-spin .8s linear infinite; }
+@keyframes trade-spin { to { transform: rotate(1turn); } }
+
+.trade-round { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr)); gap: 6px 12px; padding: 10px 14px; border-radius: 16px; background: var(--card); }
+.trade-round dt { color: var(--dim); font-size: .75rem; } .trade-round dd { font-weight: 650; }
+.trade-round :is(.entry, .cash, .loss) dt::before { content: ''; display: inline-block; width: 10px; margin-right: 5px; vertical-align: middle; border-top: 2px dashed var(--ink); }
+.trade-round .cash dt::before { border-color: var(--up); } .trade-round .loss dt::before { border-color: var(--down); }
+.trade .toasts { left: 16px; right: 16px; bottom: calc(16px + var(--in-bottom)); }
+
+@media (min-width: 760px) {
+  .trade { padding: calc(14px + var(--in-top)) calc(20px + var(--in-right)) calc(20px + var(--in-bottom)) calc(20px + var(--in-left)); gap: 10px; }
+  .trade-legend { display: flex; flex-wrap: wrap; gap: 4px 24px; }
+  .trade-round { display: flex; flex-wrap: wrap; gap: 6px 40px; }
+}

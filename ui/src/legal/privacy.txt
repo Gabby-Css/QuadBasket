@@ -5,6 +5,9 @@ Last changed: 28 December 2026
 # What is stored
 Your settings, practice balance and finished rounds are saved only on this device. There is no account, no sign-up, no advertising and no tracking.
 
+# MetaTrader 5 (Windows only)
+If you use Real account, the app reads small files the robot writes on your computer: account number, broker name, balance, open and finished rounds. They stay on your computer. The app never reads or stores your password.
+
 # What goes over the internet
 To show prices, the app connects to the public price server of Deriv (api.derivws.com). Like every website, that server can see your internet address (IP) and which currency pairs are asked for. The app sends no name, no email and no results. Deriv has its own privacy policy. QuadBasket is not made by Deriv and is not connected to it.
 

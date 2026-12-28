@@ -26,7 +26,7 @@ jobs:
           fi
           [ -f "out/QuadBasket-$V-android.apk" ] || { echo "::error::There is no signed APK. Add the secrets QB_KEYSTORE_B64, QB_KEYSTORE_PASS and QB_KEY_ALIAS and build again."; exit 1; }
           rm -f out/*.unsigned.apk out/apksigner.jar
-          for f in "QuadBasket-$V-windows-setup.exe" "QuadBasket-$V-windows-portable.exe" "QuadBasket-$V-ios-unsigned.ipa"; do test -f "out/$f"; done
+          for f in "QuadBasket-$V-windows-setup.exe" "QuadBasket-$V-windows-portable.exe" "QuadBasket-$V-ios-unsigned.ipa" QuadBasket.ex5; do test -f "out/$f"; done
           cp docs/QuadBasket-Guide.pdf mt5/QuadBasket.mq5 out/
           (cd out && sha256sum -- * > ../SHA256SUMS.txt) && mv SHA256SUMS.txt out/
           ls -l out; cat out/SHA256SUMS.txt

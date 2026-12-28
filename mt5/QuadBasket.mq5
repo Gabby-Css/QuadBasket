@@ -69,6 +69,7 @@ input group "4. Other"
 input long            InpMagic          = 440011;      // Bot ID (keep it different from other robots)
 input bool            InpPhoneAlerts    = false;       // Send each result to the MT5 phone app
 input bool            InpPanel          = true;        // Show the panel on the chart
+input bool            InpWindowsApp     = true;        // Show this robot in the QuadBasket Windows app
 
 //--- globals
 CTrade     g_trade;
@@ -614,6 +615,7 @@ void FinishRound()
    if(InpPhoneAlerts && !(bool)MQLInfoInteger(MQL_TESTER))
       SendNotification(_Symbol + " " + line + (g_locked ? ". BOT LOCKED" : ""));
    LogRound(sum, why);
+   LogForApp(sum, why);
 
    GoIdle();
   }
@@ -1064,6 +1066,144 @@ void CashOutEach()
   }
 
 //+------------------------------------------------------------------+
+//| Link to the QuadBasket Windows app (docs/MT5-BRIDGE.md).         |
+//| Small files on this computer only. The app can pause, resume and |
+//| close. It can never open a trade or unlock real money.           |
+//+------------------------------------------------------------------+
+#define QB_DIR "QuadBasket\\"
+
+string g_file = "";               // <login>_<symbol>_<bot id>
+
+string Json(const string text)
+  {
+   string r = text;
+   StringReplace(r, "\\", "\\\\");
+   StringReplace(r, "\"", "\\\"");
+   StringReplace(r, "\r", " ");
+   StringReplace(r, "\n", " ");
+   StringReplace(r, "\t", " ");
+   return "\"" + r + "\"";
+  }
+
+string Flag(const bool v)
+  {
+   return v ? "true" : "false";
+  }
+
+bool BridgeOn()
+  {
+   return InpWindowsApp && !InTester();
+  }
+
+//--- only the chart that runs the symbol may speak for it
+bool BridgeOwner()
+  {
+   double owner = Get("owner", 0.0);
+   if(owner == (double)(ChartID() % 1000000007))
+      return true;
+//--- a chart that cannot start may still report why, if no other chart is at work
+   return !g_ready && (owner == 0.0 || MathAbs((double)(long)TimeLocal() - Get("beat", 0.0)) >= 15.0);
+  }
+
+void WriteStatus()
+  {
+   long login = AccountInfoInteger(ACCOUNT_LOGIN);
+   if(!BridgeOn() || login == 0 || !BridgeOwner())
+      return;
+   g_file = IntegerToString(login) + "_" + _Symbol + "_" + IntegerToString(InpMagic);
+   bool on = g_ready && (g_state == ST_LIVE || g_state == ST_CLOSING);
+   long since = on ? (long)TimeGMT() - ((long)TimeCurrent() - (long)g_start) : 0;
+   string j = "{\"v\":1,\"at\":" + IntegerToString((long)TimeGMT());
+   j += ",\"login\":" + IntegerToString(login);
+   j += ",\"server\":" + Json(AccountInfoString(ACCOUNT_SERVER));
+   j += ",\"company\":" + Json(AccountInfoString(ACCOUNT_COMPANY));
+   j += ",\"currency\":" + Json(AccountInfoString(ACCOUNT_CURRENCY));
+   j += ",\"demo\":" + Flag(AccountInfoInteger(ACCOUNT_TRADE_MODE) != ACCOUNT_TRADE_MODE_REAL);
+   j += ",\"realUnlocked\":" + Flag(InpRealMoney == "GO LIVE");
+   j += ",\"symbol\":" + Json(_Symbol);
+   j += ",\"magic\":" + IntegerToString(InpMagic);
+   j += ",\"balance\":" + DoubleToString(AccountInfoDouble(ACCOUNT_BALANCE), 2);
+   j += ",\"equity\":" + DoubleToString(AccountInfoDouble(ACCOUNT_EQUITY), 2);
+   j += ",\"status\":" + Json(g_status);
+   j += ",\"ready\":" + Flag(g_ready);
+   j += ",\"paused\":" + Flag(g_paused);
+   j += ",\"locked\":" + Flag(g_locked);
+   j += ",\"algo\":" + Flag((bool)TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) && (bool)MQLInfoInteger(MQL_TRADE_ALLOWED));
+   j += ",\"open\":" + Flag(on);
+   j += ",\"dir\":" + IntegerToString(on ? g_dir : 0);
+   j += ",\"legs\":" + IntegerToString(on ? ArraySize(g_live) : 0);
+   j += ",\"net\":" + DoubleToString(on ? g_net : 0.0, 2);
+   j += ",\"target\":" + DoubleToString(RoundTarget(), 2);
+   j += ",\"maxLoss\":" + DoubleToString(InpMaxLoss, 2);
+   j += ",\"since\":" + IntegerToString(since);
+   j += ",\"today\":" + DoubleToString(g_dayPL, 2);
+   j += ",\"total\":" + DoubleToString(g_total, 2);
+   j += ",\"rounds\":" + IntegerToString(g_rounds);
+   j += ",\"wins\":" + IntegerToString(g_wins);
+   j += ",\"bid\":" + DoubleToString(SymbolInfoDouble(_Symbol, SYMBOL_BID), _Digits);
+   j += "}";
+   int f = FileOpen(QB_DIR + "status_" + g_file + ".json", FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ, '\t', CP_UTF8);
+   if(f == INVALID_HANDLE)
+      return;
+   FileWriteString(f, j);
+   FileClose(f);
+  }
+
+//--- one line: <unix time> <pause|resume|close>
+void ReadCommand()
+  {
+   if(!BridgeOn() || !g_ready || g_file == "" || !BridgeOwner())
+      return;
+   string name = QB_DIR + "cmd_" + g_file + ".txt";
+   if(!FileIsExist(name, FILE_COMMON))
+      return;
+   int f = FileOpen(name, FILE_READ | FILE_TXT | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ);
+   if(f == INVALID_HANDLE)
+      return;
+   string line = FileReadString(f);
+   FileClose(f);
+   if(!FileDelete(name, FILE_COMMON))                  // never obey a command that cannot be removed
+      return;
+   string part[];
+   if(StringSplit(line, ' ', part) != 2)
+      return;
+   long age = (long)TimeGMT() - StringToInteger(part[0]);
+   if(age > 30 || age < -30)                           // an old order must not surprise anyone later
+      return;
+   string what = part[1];
+   StringTrimRight(what);
+   if(what == "pause")
+      g_paused = true;
+   else
+      if(what == "resume")
+         g_paused = false;
+      else
+         if(what == "close")
+           {
+            if(g_state == ST_LIVE && ScanLegs() > 0)
+               StartClosing("closed by you");
+           }
+         else
+            return;
+   Print("QuadBasket: " + what + " from the Windows app");
+   Save();
+  }
+
+void LogForApp(const double pl, const string why)
+  {
+   if(!BridgeOn())
+      return;
+   int f = FileOpen(QB_DIR + "rounds_" + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)) + ".csv",
+                    FILE_READ | FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ | FILE_SHARE_WRITE, '\t', CP_UTF8);
+   if(f == INVALID_HANDLE)
+      return;
+   FileSeek(f, 0, SEEK_END);
+   FileWriteString(f, IntegerToString((long)TimeGMT()) + ";" + _Symbol + ";" + IntegerToString(InpMagic) + ";" +
+                   IntegerToString(g_dir) + ";" + DoubleToString(pl, 2) + ";" + why + "\n");
+   FileClose(f);
+  }
+
+//+------------------------------------------------------------------+
 //| Panel                                                            |
 //+------------------------------------------------------------------+
 const string PNL = "QB_panel_";
@@ -1254,6 +1394,8 @@ int OnInit()
 void OnDeinit(const int reason)
   {
    EventKillTimer();
+   if(BridgeOn() && g_file != "" && BridgeOwner())
+      FileDelete(QB_DIR + "status_" + g_file + ".json", FILE_COMMON);
    if(g_ready)
      {
       Save();
@@ -1273,8 +1415,10 @@ void OnTick()
 
 void OnTimer()
   {
+   ReadCommand();
    Work();
    DrawPanel();
+   WriteStatus();
   }
 
 void OnChartEvent(const int id, const long &lparam, const double &dparam, const string &sparam)

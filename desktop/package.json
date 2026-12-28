@@ -1,7 +1,7 @@
 {
   "name": "quadbasket",
   "productName": "QuadBasket",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A practice trading bot that runs four baskets.",
   "author": "Gabby",
   "homepage": "https://github.com/Gabby-Css/QuadBasket",
@@ -9,19 +9,42 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
+    "test": "node --test test/mt5.test.mjs",
     "dist": "electron-builder --publish never"
   },
   "build": {
     "appId": "com.gabbycss.quadbasket",
     "productName": "QuadBasket",
-    "files": ["main.js", "preload.js", "tray.png", "web/**/*", "!node_modules/**/*"],
+    "files": [
+      "main.js",
+      "preload.js",
+      "mt5.js",
+      "tray.png",
+      "web/**/*",
+      "!node_modules/**/*"
+    ],
     "asar": true,
-    "electronLanguages": ["en-US"],
-    "directories": { "output": "out", "buildResources": "res" },
+    "electronLanguages": [
+      "en-US"
+    ],
+    "directories": {
+      "output": "out",
+      "buildResources": "res"
+    },
     "win": {
       "target": [
-        { "target": "nsis", "arch": ["x64"] },
-        { "target": "portable", "arch": ["x64"] }
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
       ],
       "icon": "res/icon.ico"
     },
@@ -29,12 +52,24 @@
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
+      "include": "res/installer.nsh",
+      "license": "res/license.txt",
+      "createDesktopShortcut": true,
       "artifactName": "QuadBasket-${version}-windows-setup.${ext}",
       "deleteAppDataOnUninstall": false
     },
-    "portable": { "artifactName": "QuadBasket-${version}-windows-portable.${ext}" },
+    "portable": {
+      "artifactName": "QuadBasket-${version}-windows-portable.${ext}"
+    },
     "linux": {
-      "target": [{ "target": "dir", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "res/icons",
       "category": "Finance",
       "executableName": "quadbasket"

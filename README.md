@@ -2,7 +2,10 @@
 
 A practice trading robot for Android, iPhone and Windows, and the same robot for MetaTrader 5.
 
-It opens 4 trades as one round, cashes out at $1 on each trade, and waits for the next good moment. The app uses real prices and **pretend money**.
+It opens 4 trades as one round, cashes out at $1 on each trade, and waits for the next good moment. The app starts in **practice mode**: real prices, pretend money.
+
+- **Live chart** for every market (TradingView Lightweight Charts).
+- **Your broker account (Windows):** press **Start bot** and the robot runs inside MetaTrader 5, shown live in the app. Demo or real; real money stays locked until you unlock it in MetaTrader.
 
 <p>
   <img src="docs/shots/home.png" width="220" alt="Home screen with four baskets filling up">
@@ -29,7 +32,7 @@ It does not win every time, and recent years were flat. This is a learning tool,
 |---|---|
 | `ui/` | The app itself: Preact and TypeScript. `ui/src/bot/engine.ts` is the robot, with no screen and no network |
 | `android/` `ios/` `desktop/` | Thin shells that show `ui/` on each device. They talk to it as described in `docs/BRIDGE.md` |
-| `mt5/` | The MetaTrader 5 robot |
+| `mt5/` | The MetaTrader 5 robot. The Windows app talks to it as described in `docs/MT5-BRIDGE.md` |
 | `docs/` | The PDF guide, pictures and release notes |
 
 ```bash

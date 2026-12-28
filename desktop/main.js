@@ -3,6 +3,7 @@ const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, pr
 const fs = require('node:fs');
 const fsp = fs.promises;
 const path = require('node:path');
+const { createMt5, foldersFor } = require('./mt5');
 
 const WIN = process.platform === 'win32';
 const MAC = process.platform === 'darwin';
@@ -27,6 +28,10 @@ let ready = false;
 let background = false;
 let quitting = false;
 const notices = new Map();
+// Real accounts through MetaTrader 5 (docs/MT5-BRIDGE.md). Windows only; QB_MT5_ROOT points tests at a made-up folder.
+const mt5Folders = foldersFor(process.env, process.platform);
+const mt5 = mt5Folders ? createMt5({ ...mt5Folders, source: web }) : null;
+let watcher = null;
 
 /** A file inside the bundled web folder, or null for anything that tries to leave it. */
 function bundled(name) {
@@ -58,8 +63,31 @@ async function saveAs(name, contents) {
   if (!choice.canceled && choice.filePath) await fsp.writeFile(choice.filePath, contents);
 }
 
+function watchMt5(on) {
+  clearInterval(watcher);
+  watcher = null;
+  if (!on) return;
+  const tick = () => {
+    try { send({ type: 'mt5Status', ...mt5.status() }); } catch (error) { console.error('mt5:', error.message); }
+  };
+  watcher = setInterval(tick, 1000);
+  tick();
+}
+
+const mt5Actions = {
+  watch({ on }) { watchMt5(on === true); },
+  find() { send({ type: 'mt5Terminals', list: mt5.terminals() }); },
+  install({ id }) { send({ type: 'mt5Installed', ...mt5.install(id) }); },
+  async start({ id, symbol }) { send({ type: 'mt5Started', ...(await mt5.start(id, symbol)) }); },
+  command({ key, command }) { send({ type: 'mt5Sent', key: String(key), ok: mt5.command(key, command) }); },
+  async folder({ id }) {
+    const dir = mt5.experts(id);
+    if (dir) await shell.openPath(dir);
+  },
+};
+
 const actions = {
-  ready() { ready = true; sendState(); },
+  ready() { ready = true; watchMt5(false); sendState(); },
   theme({ bar }) {
     // nativeTheme is left on "system": forcing it would also change what the page sees as the computer's own setting.
     if (/^#[\da-f]{6}$/i.test(bar)) win.setBackgroundColor(bar);
@@ -85,6 +113,9 @@ const actions = {
     if (file) await saveAs(name, await fsp.readFile(file));
   },
   haptic() {},
+  async mt5(message) {
+    if (mt5 && Object.hasOwn(mt5Actions, message.action)) await mt5Actions[message.action](message);
+  },
 };
 
 ipcMain.on('qb', async (e, json) => {
@@ -108,7 +139,7 @@ function createWindow() {
     icon: WIN || MAC ? undefined : path.join(__dirname, 'tray.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false,
-      spellcheck: false, backgroundThrottling: false, additionalArguments: [`--qb-version=${app.getVersion()}`],
+      spellcheck: false, backgroundThrottling: false, additionalArguments: [`--qb-version=${app.getVersion()}`, ...(mt5 ? ['--qb-mt5'] : [])],
     },
   });
   if (!MAC) win.removeMenu();
@@ -119,7 +150,7 @@ function createWindow() {
     try { fs.writeFileSync(file, JSON.stringify({ width, height, maximized: win.isMaximized() })); } catch { /* not worth stopping for */ }
     if (background && !quitting) { e.preventDefault(); win.hide(); }
   });
-  win.on('closed', () => { win = null; });
+  win.on('closed', () => { watchMt5(false); win = null; });
   for (const event of ['show', 'hide', 'minimize', 'restore', 'focus']) win.on(event, sendState);
 
   const contents = win.webContents;
@@ -127,7 +158,7 @@ function createWindow() {
   const stay = (e, url) => { if (!url.startsWith(HOME)) { e.preventDefault(); openOutside(url); } };
   contents.on('will-navigate', stay);
   contents.on('will-redirect', stay);
-  contents.on('render-process-gone', () => { ready = false; background = false; win?.reload(); });
+  contents.on('render-process-gone', () => { ready = false; background = false; watchMt5(false); win?.reload(); });
   void win.loadURL(HOME + 'index.html');
 }
 

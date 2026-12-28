@@ -32,7 +32,7 @@ export function Welcome() {
       </section>}
       {step === 1 && <section>
         <h1>This is practice, with pretend money</h1>
-        <ul class="dots"><li><b>Real prices, pretend money.</b> No bank, no card, no sign-up. You cannot lose or win real money here.</li><li><b>It will lose sometimes.</b> A bad round costs up to $12. Since 2020 it only broke even in our tests.</li><li><b>It is patient.</b> Expect about one round a month on each market. Replay shows you months in a minute.</li></ul>
+        <ul class="dots"><li><b>Real prices, pretend money.</b> No bank, no card, no sign-up. Practice cannot lose or win real money.</li><li><b>It will lose sometimes.</b> A bad round costs up to $12. Since 2020 it only broke even in our tests.</li><li><b>It is patient.</b> Expect about one round a month on each market. Replay shows you months in a minute.</li></ul>
       </section>}
       {step === 2 && <section>
         <h1>How much practice money?</h1>

@@ -7,6 +7,9 @@ The safety rules follow lessons from open projects on GitHub: freqtrade, EarnFor
 # Software
 Preact, MIT licence, Copyright (c) 2015-present Jason Miller.
 
+# Charts
+TradingView Lightweight Charts™, Copyright (c) 2025 TradingView, Inc. https://www.tradingview.com/. Apache License 2.0 (apache.org/licenses/LICENSE-2.0). It includes fancy-canvas, MIT licence, by TradingView.
+
 # Fonts
 Bricolage Grotesque, Copyright 2022 The Bricolage Grotesque Project Authors, and Instrument Sans, Copyright 2022 The Instrument Sans Project Authors. Both under the SIL Open Font License 1.1 (openfontlicense.org).
 

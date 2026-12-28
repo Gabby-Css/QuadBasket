@@ -6,6 +6,7 @@ import { useStore } from '../store';
 import { Baskets } from '../ui/baskets';
 import { Card, Spark, Switch } from '../ui/bits';
 import { Icon } from '../ui/icons';
+import { Chart } from './chart';
 
 /** What the bot is waiting for, in plain words. */
 export function waiting(id: PairId, s: ReturnType<typeof useStore>): string {
@@ -35,6 +36,7 @@ export function Home() {
   const now = s.now();
   const open = PAIR_IDS.filter((id) => s.state.pairs[id]?.round);
   const [pick, setPick] = useState<PairId | null>(null);
+  const [chart, setChart] = useState<PairId | null>(null);
   const id = pick && open.includes(pick) ? pick : open[0];
   const round = id ? s.state.pairs[id]!.round! : null;
   const target = round ? s.bot.roundTarget(round) : 0;
@@ -84,7 +86,7 @@ export function Home() {
         <Switch id="bot" on={s.on} set={(v) => s.setOn(v)} label={s.on ? 'Bot is on' : 'Bot is off'} hint={s.on ? 'It opens and closes rounds by itself' : 'It opens no new rounds'} />
       </Card>
 
-      <Card title="Markets" class="markets">
+      <Card title="Markets" class="markets" side={<span class="hint">Tap for chart</span>}>
         {s.feedNote && <p class="hint">{s.feedNote}. Trying again.</p>}
         <ul>
           {s.settings.pairs.map((p) => {
@@ -96,6 +98,7 @@ export function Home() {
                 <div><b>{p}</b><span>{PAIRS[p].name}</span></div>
                 <Spark values={list.map((c) => c.c)} up={up} />
                 <div class="right"><b class="num">{last ? last.toFixed(5) : '…'}</b><span>{waiting(p, s)}</span></div>
+                <button type="button" class="market-open" aria-label={`Open ${p} chart`} onClick={() => setChart(p)} />
               </li>
             );
           })}
@@ -105,9 +108,10 @@ export function Home() {
       {s.state.count < 3 && (
         <Card class="helpers">
           <button type="button" class="link" onClick={() => s.go('guide')}><Icon n="book" /><span><b>New here? Start with the guide</b>Every word and button, explained simply</span><Icon n="right" size={18} /></button>
-          <button type="button" class="link" onClick={() => s.go('replay')}><Icon n="replay" /><span><b>Do not want to wait?</b>Replay the last 90 days in a minute</span><Icon n="right" size={18} /></button>
+          <button type="button" class="link" onClick={() => s.go('replay')}><Icon n="replay" /><span><b>Do not want to wait?</b>Replay the last 60 days in under a minute</span><Icon n="right" size={18} /></button>
         </Card>
       )}
+      {chart && <Chart id={chart} close={() => setChart(null)} />}
     </div>
   );
 }

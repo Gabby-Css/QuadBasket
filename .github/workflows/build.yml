@@ -122,6 +122,10 @@ jobs:
         with: { node-version: 24 }
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with: { name: ui, path: desktop/web }
+      - name: Compile the MetaTrader robot with the real MetaEditor
+        shell: pwsh
+        timeout-minutes: 20
+        run: ./scripts/compile-mql.ps1 -Out desktop/web
       - run: cd desktop && npm version --no-git-tag-version --allow-same-version "$(cat ../VERSION)" && npm ci && npx electron-builder --win --publish never
         env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
       - name: Install with the setup program
@@ -129,18 +133,22 @@ jobs:
         timeout-minutes: 6
         run: |
           $setup = (Get-ChildItem desktop/out/*-setup.exe).FullName
-          $p = Start-Process $setup -ArgumentList '/S','/D=C:\QuadBasket Test' -PassThru
+          $p = Start-Process $setup -ArgumentList '/S','/currentuser','/D=C:\QuadBasket Test' -PassThru
           if (-not $p.WaitForExit(300000)) { throw 'The installer did not finish' }
           Get-ChildItem 'C:\QuadBasket Test' | Select-Object -First 12 Name, Length
+      - name: Setup choices (desktop icon, start with Windows)
+        shell: pwsh
+        timeout-minutes: 8
+        run: ./scripts/test-setup.ps1
       - name: Drive the installed app
         timeout-minutes: 8
-        run: cd desktop && MSYS_NO_PATHCONV=1 node test/smoke.mjs 'C:\QuadBasket Test\QuadBasket.exe'
+        run: cd desktop && node --test test/mt5.test.mjs && QB_EXPECT_EX5=1 MSYS_NO_PATHCONV=1 node test/smoke.mjs 'C:\QuadBasket Test\QuadBasket.exe'
       - name: Keep the screenshots on a side branch
         if: always()
         run: bash scripts/ci-shots.sh shots-windows desktop/test/shots
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: windows, path: 'desktop/out/QuadBasket-*.exe', retention-days: 14, if-no-files-found: error }
-      - run: bash scripts/ci-hand-over.sh windows desktop/out/QuadBasket-*.exe
+      - run: bash scripts/ci-hand-over.sh windows desktop/out/QuadBasket-*.exe desktop/web/QuadBasket.ex5
 
   ios:
     needs: ui

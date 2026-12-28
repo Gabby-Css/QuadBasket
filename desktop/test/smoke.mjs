@@ -12,7 +12,11 @@ const [exe, ...args] = process.argv.slice(2);
 const shots = fileURLToPath(new URL('./shots/', import.meta.url));
 fs.mkdirSync(shots, { recursive: true });
 const port = 9333;
-const env = { ...process.env, QB_DATA: fs.mkdtempSync(path.join(os.tmpdir(), 'qb-')) };
+// A made-up MetaTrader data folder, so the installed app can be asked to add the robot to it.
+const fake = fs.mkdtempSync(path.join(os.tmpdir(), 'qb-mt5-'));
+const experts = path.join(fake, 'TERMINAL1', 'MQL5', 'Experts');
+fs.mkdirSync(experts, { recursive: true });
+const env = { ...process.env, QB_DATA: fs.mkdtempSync(path.join(os.tmpdir(), 'qb-')), QB_MT5_ROOT: fake };
 const child = spawn(exe, [...args, `--remote-debugging-port=${port}`], { stdio: 'inherit', env });
 let exited = false;
 child.on('exit', () => { exited = true; });
@@ -40,6 +44,20 @@ try {
   });
   await page.waitForFunction(() => window.__events.some((e) => e.type === 'state' && (e.notify === 'granted' || e.notify === 'denied')));
   await page.screenshot({ path: path.join(shots, 'window.png') });
+
+  // The robot files travel inside the app and can be copied into MetaTrader.
+  assert.equal(shell.mt5, true, 'real account screen available');
+  const answer = async (message, type) => {
+    await page.evaluate((m) => window.QBNative.post(m), JSON.stringify({ type: 'mt5', ...message }));
+    await page.waitForFunction((t) => window.__events.some((e) => e.type === t), type);
+    return page.evaluate((t) => window.__events.find((e) => e.type === t), type);
+  };
+  const found = await answer({ action: 'find' }, 'mt5Terminals');
+  assert.deepEqual(found.list.map((t) => t.id), ['TERMINAL1']);
+  const added = await answer({ action: 'install', id: 'TERMINAL1' }, 'mt5Installed');
+  assert.equal(added.ok, true, added.message);
+  assert.ok(fs.statSync(path.join(experts, 'QuadBasket', 'QuadBasket.mq5')).size > 10_000, 'robot source copied');
+  if (process.env.QB_EXPECT_EX5) assert.ok(added.compiled && fs.statSync(path.join(experts, 'QuadBasket', 'QuadBasket.ex5')).size > 10_000, 'compiled robot copied');
 
   // Windows only: ask the window to close the way the X button does (a page's own window.close() skips that path).
   if (process.platform === 'win32') {

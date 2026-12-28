@@ -1,17 +1,24 @@
 import { DEFAULTS, PAIRS, PAIR_IDS } from '../bot/engine';
 import { cash } from '../format';
 import { LINKS } from '../guide';
-import { askNotify, canStayAwake, desktop, open, platform, saveText, shell, VERSION } from '../shell';
+import { askNotify, canStayAwake, desktop, hasMt5, open, platform, saveText, shell, VERSION } from '../shell';
 import { LIMITS, useStore } from '../store';
 import { Card, Pick, Step, Switch } from '../ui/bits';
 import { Icon } from '../ui/icons';
+import { AccountIcon } from './account';
 
 const KNOWN = { GBPUSD: 'Best in the long test', AUDUSD: 'Good in the long test', EURUSD: 'Fair, flat since 2020', USDCAD: 'Made nothing in the test' };
 
 const Row = ({ icon, name, go }: { icon: string; name: string; go: () => void }) => <button type="button" class="link slim" onClick={go}><Icon n={icon} size={20} /><span>{name}</span><Icon n="right" size={18} /></button>;
 const PRICE = { GBPUSD: 1.3, AUDUSD: 0.7, EURUSD: 1.1, USDCAD: 1.4 };
 
-export function SettingsPage() {
+const PhoneAccount = () => (
+  <Card title="Real account">
+    <p class="hint">Real accounts connect through the QuadBasket app for Windows, using MetaTrader 5. On your phone, watch your account in the MetaTrader 5 mobile app.</p>
+  </Card>
+);
+
+export function SettingsPage({ openAccount }: { openAccount: () => void }) {
   const s = useStore();
   const c = s.settings;
   const set = s.setSettings.bind(s);
@@ -20,6 +27,11 @@ export function SettingsPage() {
   return (
     <div class="page">
       <h1 class="page-title">Settings</h1>
+      {hasMt5 && (
+        <Card>
+          <button type="button" class="link" onClick={openAccount}><AccountIcon /><span><b>Real account (MetaTrader 5)</b>Run the robot on your broker account. Start with a demo</span><Icon n="right" size={18} /></button>
+        </Card>
+      )}
       <Card title="The bot">
         <Pick label="When to trade" hint={c.entry === 'smart' ? 'Waits for a sharp dip in the evening window. About one round a month on each market.' : 'Always in the market. Lost money in every long test.'} value={c.entry} set={(v) => (v === 'nonstop' ? s.show({ kind: 'nonstop' }) : set({ entry: v }))} options={[['smart', 'Smart'], ['nonstop', 'Non-stop']]} />
         <Pick label="Cash out on" hint={c.cash === 'each' ? `Every trade must earn ${cash(c.target)}, so a full round is ${cash(c.target * 4)}.` : `The four trades added up must earn ${cash(c.target)}. Wins more often, earned less in tests.`} value={c.cash} set={(v) => set({ cash: v })} options={[['each', 'Each trade'], ['total', 'All together']]} />
@@ -54,13 +66,14 @@ export function SettingsPage() {
         <Row icon="save" name="Save a copy of everything" go={() => saveText('quadbasket-backup.json', 'application/json', JSON.stringify({ settings: s.settings, bot: s.state }, null, 1))} />
         <Row icon="alert" name="Erase everything from this device" go={() => s.show({ kind: 'erase' })} />
       </Card>
+      {!hasMt5 && <PhoneAccount />}
       <Card title="About">
         <Row icon="open" name="Get help or report a problem" go={() => open(LINKS.help)} />
         <Row icon="open" name="Look for a newer version" go={() => open(LINKS.releases)} />
         <Row icon="lock" name="Privacy" go={() => s.show({ kind: 'legal', page: 'privacy' })} />
         <Row icon="book" name="Terms and risk notice" go={() => s.show({ kind: 'legal', page: 'terms' })} />
         <Row icon="list" name="Credits and licences" go={() => s.show({ kind: 'legal', page: 'credits' })} />
-        <p class="hint">QuadBasket {VERSION}. Practice money only. Not financial advice.</p>
+        <p class="hint">QuadBasket {VERSION}. {hasMt5 ? 'The bot on the Home screen uses practice money only.' : 'Practice money only.'} Not financial advice.</p>
       </Card>
     </div>
   );
