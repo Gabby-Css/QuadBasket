@@ -67,7 +67,8 @@ export async function replay(feed: Prices, settings: Settings, balance: number, 
   const detail = async (id: PairId, t: number) => {
     const m = minutes[id]!;
     if ((known[id] ?? 0) <= t) {
-      const end = Math.min(to, t + (settings.maxMinutes + 10) * 60);
+      // with no time limit a round can stay open for days: fetch a day at a time
+      const end = Math.min(to, t + ((settings.maxMinutes || 1440) + 10) * 60);
       for (const c of await remember(feed, id, 60, t, end, to)) m.set(c.t, c);
       known[id] = end;
     }

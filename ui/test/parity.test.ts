@@ -4,6 +4,7 @@ import { nyOffset } from '../src/bot/clock';
 import { Bot, DEFAULTS, freshState } from '../src/bot/engine';
 import mt5 from './fixtures/mt5-rounds.json';
 import { synth } from './synth';
+import { OLD_SMART } from './old-rules';
 
 const prices = synth(330);
 const from = prices[0].t + 30 * 86400 - 2 * 3600;
@@ -11,7 +12,7 @@ const stamp = (t: number) => new Date((t - nyOffset(t) * 3600 + 7 * 3600) * 1000
 
 for (const cash of ['each', 'total'] as const) {
   test(`same rounds as the MT5 bot, $1 ${cash}`, () => {
-    const bot = new Bot({ ...DEFAULTS, pairs: ['EURUSD'], cash, dropPct: 1e9 }, freshState(10_000));
+    const bot = new Bot({ ...DEFAULTS, ...OLD_SMART, pairs: ['EURUSD'], cash, dropPct: 1e9 }, freshState(10_000));
     bot.earlyFriday = false; // the MT5 bot follows the broker's later Friday close
     for (const c of prices) if (c.t < from) bot.learn('EURUSD', c); else bot.candle('EURUSD', c);
     const mine = bot.state.done.map((d) => [stamp(d.opened), d.dir > 0 ? 'BUY' : 'SELL', d.result, d.reason] as const);

@@ -375,7 +375,7 @@ export class Trader {
     if (r.status === 'open' && open.length) {
       const ny = newYork(now);
       if (r.cash === 'total' && open.length < r.legs.length) { r.status = 'closing'; r.reason = 'one trade already closed'; }
-      else if (now - r.opened >= r.maxMinutes * 60) { r.status = 'closing'; r.reason = 'time limit'; }
+      else if (r.maxMinutes > 0 && now - r.opened >= r.maxMinutes * 60) { r.status = 'closing'; r.reason = 'time limit'; }
       else if ((ny.dow === 5 && (ny.minute >= 1005 || gmt(now) >= FRIDAY_OUT)) || ny.dow === 6) { r.status = 'closing'; r.reason = 'weekend'; }
     }
     if (open.length) {

@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import { Bot, DEFAULTS, PAIR_IDS, freshState, type Candle, type PairId } from '../src/bot/engine';
 import { Feed } from '../src/bot/feed';
 import { replay } from '../src/bot/lab';
+import { OLD_SMART } from './old-rules';
 
 declare const process: { env: Record<string, string | undefined> };
 
@@ -23,7 +24,7 @@ it.skipIf(!process.env.QB_LIVE)('works with the real price server', async () => 
   expect(holes.filter(([t]) => new Date(t * 1000).getUTCDay() !== 5).length).toBeLessThan(5);
   // The fast replay against minute-by-minute trading, on the same real prices
   const days = 50;
-  const set = { ...DEFAULTS, pairs: [...PAIR_IDS] };
+  const set = { ...DEFAULTS, ...OLD_SMART, pairs: [...PAIR_IDS] };
   let t = Date.now();
   const r = (await replay(feed, set, 1000, days, () => {}, () => true))!;
   console.log(`${days}-day replay of ${PAIR_IDS.length} markets: ${Math.round((Date.now() - t) / 1000)} s, ${r.done.length} rounds, ${r.start} -> ${r.end}`);
@@ -36,10 +37,10 @@ it.skipIf(!process.env.QB_LIVE)('works with the real price server', async () => 
   console.log('minute by minute:', bot.state.done.length, 'rounds, ->', bot.state.balance);
   expect(bot.state.done.map((d) => [d.pair, d.opened, d.result])).toEqual(r.done.map((d) => [d.pair, d.opened, d.result]));
   t = Date.now();
-  const long = (await replay(feed, { ...DEFAULTS, pairs: ['GBPUSD'] }, 1000, 180, () => {}, () => true))!;
+  const long = (await replay(feed, { ...DEFAULTS, ...OLD_SMART, pairs: ['GBPUSD'] }, 1000, 180, () => {}, () => true))!;
   console.log(`180-day replay of GBPUSD: ${Math.round((Date.now() - t) / 1000)} s, ${long.done.length} rounds, -> ${long.end}`);
   t = Date.now();
-  await replay(feed, { ...DEFAULTS, pairs: ['GBPUSD'], target: 2 }, 1000, 180, () => {}, () => true);
+  await replay(feed, { ...DEFAULTS, ...OLD_SMART, pairs: ['GBPUSD'], target: 2 }, 1000, 180, () => {}, () => true);
   console.log(`again with another target: ${Math.round((Date.now() - t) / 1000)} s`);
   feed.stop();
 }, 900_000);

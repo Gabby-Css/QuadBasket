@@ -9,8 +9,8 @@ They exchange small files in `%APPDATA%\MetaQuotes\Terminal\Common\Files\QuadBas
 ```
 {"v":1,"at":<unix UTC seconds>,"login":123,"server":"Broker-Demo","company":"Broker Ltd","currency":"USD",
  "demo":true,"realUnlocked":false,"symbol":"GBPUSD","magic":440011,"balance":1000.0,"equity":1000.0,
- "status":"Waiting for 14:00 New York time","ready":true,"paused":false,"locked":false,"algo":true,
- "open":false,"dir":0,"legs":0,"net":0.0,"target":4.0,"maxLoss":12.0,"since":0,
+ "status":"Waiting for 14:00-16:55 New York time","ready":true,"paused":false,"locked":false,"algo":true,
+ "open":false,"dir":0,"legs":0,"net":0.0,"target":4.0,"maxLoss":40.0,"since":0,
  "today":0.0,"total":0.0,"rounds":0,"wins":0,"bid":1.27001}
 ```
 A file whose `at` is more than 10 s old means that robot is not running. A half-written file fails to parse: keep the previous value.

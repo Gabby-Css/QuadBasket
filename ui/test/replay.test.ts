@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { Bot, DEFAULTS, freshState, type Candle, type PairId, type Settings } from '../src/bot/engine';
 import { replay, type Prices } from '../src/bot/lab';
 import { synth } from './synth';
+import { OLD_SMART } from './old-rules';
 
 const DAYS = 200;
 const pairs: PairId[] = ['GBPUSD', 'AUDUSD', 'EURUSD', 'USDCAD'];
@@ -46,11 +47,13 @@ const cases: [string, Partial<Settings>, number, number][] = [
   ['small balance', { pairs, rsiLevel: 45, dropPct: 90 }, 602, 180],
   ['long rounds', { pairs, rsiLevel: 45, maxMinutes: 1440, maxLoss: 40, target: 3, dropPct: 90 }, 5000, 180],
   ['non-stop', { pairs, entry: 'nonstop', dropPct: 90 }, 5000, 20],
+  ['1.3 rules: any hour, $10 stop, no time limit', { pairs, rsiLevel: 45, hours: 'any', maxLoss: 40, maxMinutes: 0, riskPct: 5, dayLossPct: 8, dropPct: 90 }, 5000, 180],
+  ['own hours', { pairs, rsiLevel: 45, hours: 'own', from: 22, to: 9, maxLoss: 40, maxMinutes: 0, riskPct: 5, dayLossPct: 8, dropPct: 90 }, 5000, 180],
 ];
 
 describe('fast replay equals minute by minute', () => {
   test.each(cases)('%s', async (_n, set, balance, days) => {
-    const settings: Settings = { ...DEFAULTS, ...set };
+    const settings: Settings = { ...DEFAULTS, ...OLD_SMART, ...set };
     const s = server();
     const r = await replay(s, settings, balance, days, () => {}, () => true, now);
     const want = slow(settings, balance, days);

@@ -8,7 +8,7 @@ It opens 4 trades as one round, cashes out at $1 on each trade, and waits for th
 - **Your Exness account (phone or PC):** paste your own API key and the app trades it by itself, 4 trades with stop loss and take profit held at Exness. Needs an Exness-platform account (not MT4/MT5) in US dollars. Demo or real; real money stays locked until you type GO LIVE.
 - **MetaTrader 5 (Windows):** press **Start bot** and the robot runs inside MetaTrader 5, shown live in the app, at Exness or another broker.
 - **Gold (XAUUSD)** can be switched on in Settings, next to the currency pairs.
-- **TradingView:** [tradingview/QuadBasket.pine](tradingview/QuadBasket.pine) shows the same setups on a 5 minute forex chart and tests them on past prices. Paste it into the Pine Editor. It cannot place trades at a broker. Checked with an open-source Pine runner on made-up prices, not yet inside TradingView itself.
+- **TradingView:** [tradingview/QuadBasket.pine](tradingview/QuadBasket.pine) shows the same setups on a 5 minute forex chart and tests them on past prices. Paste it into the Pine Editor. It cannot place trades at a broker. An earlier version was checked with an open-source Pine runner on made-up prices; it has not been run inside TradingView itself.
 
 <p>
   <img src="docs/shots/home.png" width="220" alt="Home screen with four baskets filling up">
@@ -21,16 +21,16 @@ It opens 4 trades as one round, cashes out at $1 on each trade, and waits for th
 
 ## Honest results
 
-MT5 robot in a simulated broker, 0.01 lot, spread and estimated overnight fees included.
+MT5 robot in a simulated broker, 0.01 lot, $1 take profit and $10 stop loss on each trade, spread and estimated overnight fees included.
 
 | Test | Rounds | Won | Result |
 |---|---|---|---|
-| 3 markets, 2005 to May 2020 | 561 | 70% | +$442 |
-| EURUSD, May 2020 to 2025 | 72 | 53% | +$0.28 |
-| 3 markets, 330 days to December 2026 (app replay) | 33 | 55% | −$28 |
-| Gold alone, same 330 days (app replay) | 20 | 80% | +$16 |
+| Evening hours, 3 markets, 2005 to May 2020 | 556 | 86% | +$486 |
+| Evening hours, EURUSD, May 2020 to 2025 | 72 | 86% | +$135 |
+| Any time, 3 markets, 2005 to May 2020 | 3,748 | 88% | +$524 |
+| Any time, EURUSD, May 2020 to 2025 | 525 | 83% | −$459 |
 
-It does not win every time, and recent years were flat. 20 gold rounds are far too few to prove anything. This is a learning tool, not financial advice.
+Trading at any time lost money from 2018 on. One lost round takes back ten won ones, so about 91% of rounds must win to break even. A good past does not promise a good future. This is a learning tool, not financial advice.
 
 ## How it is built
 

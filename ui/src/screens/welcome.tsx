@@ -28,7 +28,7 @@ export function Welcome() {
       {step === 0 && <section>
         <Baskets fills={[0, 1, 2, 3].map(() => ({ value: FILM[f], target: 1, limit: 3 }))} />
         <h1>Four trades. Four baskets. One robot.</h1>
-        <p>The robot opens 4 trades together. When each basket holds $1 it cashes out, empties them and waits for the next good moment.</p>
+        <p>The robot opens 4 trades together. Each one takes its profit at $1, or stops at a $10 loss. You choose the hours it trades.</p>
       </section>}
       {step === 1 && <section>
         <h1>This is practice, with pretend money</h1>

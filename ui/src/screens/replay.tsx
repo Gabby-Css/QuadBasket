@@ -58,11 +58,11 @@ export function Replay() {
         </Card>
       )}
       <Card title="The long test">
-        <p class="lead">More than 15 years, 3 markets, smallest trade size, spread and estimated overnight fees taken off.</p>
-        <MoneyChart plus lines={[{ name: '$1 on each trade', kind: 'main', values: R.each.line }, { name: '$1 on all four together', kind: 'soft', values: R.total.line }]} labels={R.years.map(String)} summary="Profit added up from 2005 to 2020. One dollar on each trade ends at plus 442 dollars. One dollar on all four together ends at plus 51 dollars." />
-        <table><caption>What happened after that, on EURUSD, May 2020 to 2025</caption><thead><tr><th>Cash out on</th><th>Rounds</th><th>Won</th><th>Result</th></tr></thead>
-          <tbody><tr><td>Each trade</td><td class="num">{R.recent.each.rounds}</td><td class="num">{R.recent.each.won}%</td><td class="num">{signed(R.recent.each.net)}</td></tr><tr><td>All together</td><td class="num">{R.recent.total.rounds}</td><td class="num">{R.recent.total.won}%</td><td class="num">{signed(R.recent.total.net)}</td></tr></tbody></table>
-        <p class="note warn">Winning often is not the same as making money. The second line won 82% of its rounds and still lost.</p>
+        <p class="lead">More than 15 years, 3 markets, smallest trade size, $1 take profit and $10 stop loss on each trade, spread and estimated overnight fees taken off.</p>
+        <MoneyChart plus lines={[{ name: 'Evening hours', kind: 'main', values: R.evening.line }, { name: 'Any time', kind: 'soft', values: R.any.line }]} labels={R.years.map(String)} summary={`Profit added up from 2005 to 2020. The evening hours end at ${signed(R.evening.net)}. Any time ends at ${signed(R.any.net)}.`} />
+        <table><caption>What happened after that, on EURUSD, May 2020 to 2025</caption><thead><tr><th>Trading hours</th><th>Rounds</th><th>Won</th><th>Result</th></tr></thead>
+          <tbody><tr><td>Evening</td><td class="num">{R.recent.evening.rounds}</td><td class="num">{R.recent.evening.won}%</td><td class="num">{signed(R.recent.evening.net)}</td></tr><tr><td>Any time</td><td class="num">{R.recent.any.rounds}</td><td class="num">{R.recent.any.won}%</td><td class="num">{signed(R.recent.any.net)}</td></tr></tbody></table>
+        <p class="note warn">Winning often is not the same as making money. Any time won {R.recent.any.won}% of its rounds there and still lost.</p>
       </Card>
     </div>
   );

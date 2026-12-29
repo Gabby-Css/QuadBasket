@@ -1,7 +1,7 @@
 /** Your broker account: connect Exness, let the bot trade it, watch and close what it does. */
 import { useState } from 'preact/hooks';
 import { nextWindow } from '../bot/clock';
-import { LEGS, type Block, type PairId } from '../bot/engine';
+import { LEGS, type Block, type PairId, type Settings } from '../bot/engine';
 import type { LiveRound } from '../exness/trader';
 import { cash, clock, dayName, signed, span, tone } from '../format';
 import { LINKS } from '../guide';
@@ -16,10 +16,10 @@ import './broker.css';
 const EXNESS = 'https://my.exness.com/';
 const GUIDE = 'https://www.exness-api.com/';
 
-const WAIT: Record<Block, (until: number, now: number) => string> = {
-  off: () => 'Not watched', locked: () => 'Locked by the loss limit', paused: () => 'Off', balance: () => 'Balance too small for this max loss',
+const WAIT: Record<Block, (until: number, now: number, c: Settings) => string> = {
+  off: () => 'Not watched', locked: () => 'Locked by the loss limit', paused: () => 'Off', balance: () => 'Balance too small for this stop loss',
   day: () => 'Daily limit hit, back tomorrow', resting: (until, now) => `Resting after a loss, ${span(until - now)}`,
-  weekend: () => 'Closed for the weekend', daychange: () => 'Day change, prices are poor', hours: (_, now) => `Opens ${clock(nextWindow(now).from)}`,
+  weekend: () => 'Closed for the weekend', daychange: () => 'Day change, prices are poor', hours: (_, now, c) => `Opens ${clock(nextWindow(now, c).from)}`,
 };
 
 /** What the bot is doing on the account, in a few words. */
@@ -169,7 +169,7 @@ function Account() {
     if (t.settling) return 'Waiting for another result';
     if (!t.armed) return locked ? 'Locked' : 'Off';
     const block = t.blocked(pair);
-    if (block) return WAIT[block](t.saved.books?.pauseUntil[pair] ?? now, now);
+    if (block) return WAIT[block](t.saved.books?.pauseUntil[pair] ?? now, now, s.settings);
     return t.passed[pair] ?? (s.feed.status !== 'live' ? 'Waiting for prices' : s.settings.entry === 'smart' ? 'Watching for a dip' : 'Ready');
   };
   const switchOn = (on: boolean) => {
@@ -203,12 +203,12 @@ function Account() {
       {a && (
         <Card title="Markets" side={<button type="button" class="inline" onClick={() => s.go('settings')}>Bot settings</button>}>
           <ul class="per">{s.settings.pairs.map((p) => <li key={p}><b>{t.markets[p] ?? p}</b><span>{why(p)}</span></li>)}</ul>
-          <p class="hint">{s.settings.lot.toFixed(2)} lot × 4 trades, {cash(s.settings.target)} target {s.settings.cash === 'each' ? 'each' : 'together'}, {cash(s.settings.maxLoss, 0)} max loss. The same settings as practice.</p>
+          <p class="hint">{s.settings.lot.toFixed(2)} lot × 4 trades, {cash(s.settings.target)} target {s.settings.cash === 'each' ? 'each' : 'together'}, {cash(s.settings.maxLoss / 4)} stop loss each. The same settings as practice.</p>
         </Card>
       )}
 
       <Card title="Rounds on this account">
-        {t.history.length ? <RoundList done={t.history} max={8} /> : <p class="hint">Finished rounds show here. The bot waits for a sharp dip, so the first can take weeks.</p>}
+        {t.history.length ? <RoundList done={t.history} max={8} /> : <p class="hint">Finished rounds show here. The bot waits for a sharp dip, so the first can take days.</p>}
       </Card>
 
       <Card title="Good to know">

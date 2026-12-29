@@ -113,11 +113,12 @@ main { grid-area: main; width: 100%; padding: 4px 16px 24px; outline: 0; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px; }
 .row > div:first-child { min-width: 0; } .row label, .row > div > span { font-weight: 600; } .row p, .pick p { color: var(--dim); font-size: .875rem; }
 .card > .row + .row, .card > .pick + .row, .card > .row + .pick { border-top: 1px solid var(--edge); padding-top: 14px; }
+.hour { min-height: 48px; min-width: 112px; padding: 0 12px; border: 0; border-radius: 14px; background: var(--well); color: var(--ink); font: inherit; font-weight: 650; }
 .switch { flex: none; width: 60px; height: 48px; display: grid; place-items: center; }
 .switch::before { content: ''; grid-area: 1 / 1; width: 58px; height: 34px; border-radius: 99px; background: var(--well); box-shadow: inset 0 0 0 2px var(--edge-2); transition: background .2s; }
 .switch i { grid-area: 1 / 1; width: 26px; height: 26px; border-radius: 50%; background: var(--dim); transform: translateX(-12px); transition: transform .25s var(--ease), background .2s; }
 .switch[aria-checked='true']::before { background: var(--straw); box-shadow: none; } .switch[aria-checked='true'] i { transform: translateX(12px); background: var(--on-straw); }
-.pick { display: grid; gap: 6px; } .pick legend { font-weight: 600; padding: 0; margin-bottom: 4px; }
+.pick { display: grid; gap: 6px; } .pick legend { float: left; width: 100%; font-weight: 600; padding: 0; margin-bottom: 4px; }
 .pick > div { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: 16px; background: var(--well); }
 .pick button { min-height: 44px; padding: 4px 6px; border-radius: 12px; font-weight: 600; font-size: .9375rem; line-height: 1.2; color: var(--dim); }
 .pick [aria-checked='true'] { background: var(--straw); color: var(--on-straw); }

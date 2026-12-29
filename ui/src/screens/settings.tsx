@@ -1,4 +1,4 @@
-import { DEFAULTS, PAIRS, PAIR_IDS } from '../bot/engine';
+import { DEFAULTS, PAIRS, PAIR_IDS, type Settings as Rules } from '../bot/engine';
 import { cash } from '../format';
 import { LINKS } from '../guide';
 import { askNotify, canStayAwake, desktop, hasMt5, open, platform, saveText, shell, VERSION } from '../shell';
@@ -12,13 +12,37 @@ const KNOWN = { GBPUSD: 'Best in the long test', AUDUSD: 'Good in the long test'
 const Row = ({ icon, name, go }: { icon: string; name: string; go: () => void }) => <button type="button" class="link slim" onClick={go}><Icon n={icon} size={20} /><span>{name}</span><Icon n="right" size={18} /></button>;
 const PRICE = { GBPUSD: 1.3, AUDUSD: 0.7, EURUSD: 1.1, USDCAD: 1.4, XAUUSD: 4000 };
 
+/** 0 to 23 as people say it: 12 am, 7 pm. */
+const hourName = (h: number) => `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`;
+
+/** The user's own trading hours. Ending hours stop new rounds only. */
+function TradingHours({ c, set }: { c: Rules; set: (x: Partial<Rules>) => void }) {
+  const pick = (id: 'from' | 'to', label: string) => (
+    <div class="row">
+      <label for={'h-' + id}>{label}</label>
+      <select id={'h-' + id} class="hour" value={c[id]} onChange={(e) => set({ [id]: Number(e.currentTarget.value) })}>
+        {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{hourName(h)}</option>)}
+      </select>
+    </div>
+  );
+  const hint = c.hours === 'any' ? 'Day and night, Monday to Friday, except about two hours at the daily price change. In tests this lost money in the recent years; Evening did better.'
+    : c.hours === 'evening' ? 'The calm New York evening, the hours used in the tests.'
+    : c.from === c.to ? 'The same hour twice means all day.' : `New rounds open from ${hourName(c.from)} to ${hourName(c.to)}, your time.`;
+  return (
+    <>
+      <Pick label="Trading hours" hint={hint + ' Open trades are never closed because the hours end.'} value={c.hours} set={(hours) => set({ hours })} options={[['any', 'Any time'], ['evening', 'Evening'], ['own', 'My hours']]} />
+      {c.hours === 'own' && <>{pick('from', 'From')}{pick('to', 'Until')}</>}
+    </>
+  );
+}
+
 export function SettingsPage() {
   const s = useStore();
   const c = s.settings;
   const set = s.setSettings.bind(s);
   const bad = c.pairs.find((id) => s.bot.unfit(id, PRICE[id]));
   const unfit = bad && s.bot.unfit(bad, PRICE[bad]);
-  const hours = (m: number) => (m % 60 ? `${Math.floor(m / 60)} h 30` : `${m / 60} h`);
+  const long = (m: number) => (!m ? 'No limit' : m % 60 ? `${Math.floor(m / 60)} h 30` : `${m / 60} h`);
   return (
     <div class="page">
       <h1 class="page-title">Settings</h1>
@@ -27,25 +51,26 @@ export function SettingsPage() {
         <button type="button" class="link" onClick={() => s.openOver(hasMt5 ? 'mt5' : 'broker')}><AccountIcon /><span><b>MetaTrader 5</b>{hasMt5 ? 'Run the robot inside MT5 on this computer' : 'How to run the robot on a Windows computer'}</span><Icon n="right" size={18} /></button>
       </Card>
       <Card title="The bot">
-        <Pick label="When to trade" hint={c.entry === 'smart' ? 'Waits for a sharp dip in the evening window. About one round a month on each market.' : 'Always in the market. Lost money in every long test.'} value={c.entry} set={(v) => (v === 'nonstop' ? s.show({ kind: 'nonstop' }) : set({ entry: v }))} options={[['smart', 'Smart'], ['nonstop', 'Non-stop']]} />
+        <TradingHours c={c} set={set} />
+        <Pick label="When to open" hint={c.entry === 'smart' ? 'Waits for a sharp dip. Rounds are far apart.' : 'Opens again as soon as it can. Lost money in every long test.'} value={c.entry} set={(v) => (v === 'nonstop' ? s.show({ kind: 'nonstop' }) : set({ entry: v }))} options={[['smart', 'Smart'], ['nonstop', 'Non-stop']]} />
         <Pick label="Cash out on" hint={c.cash === 'each' ? `Every trade must earn ${cash(c.target)}, so a full round is ${cash(c.target * 4)}.` : `The four trades added up must earn ${cash(c.target)}. Wins more often, earned less in tests.`} value={c.cash} set={(v) => set({ cash: v })} options={[['each', 'Each trade'], ['total', 'All together']]} />
-        <Step label="Profit target" value={c.target} limits={LIMITS.target} show={(v) => cash(v)} set={(target) => set({ target })} />
-        <Step label="Max loss per round" value={c.maxLoss} limits={LIMITS.maxLoss} show={(v) => cash(v, 0)} set={(maxLoss) => set({ maxLoss })} />
+        <Step label={c.cash === 'each' ? 'Take profit, each trade' : 'Take profit, all 4 together'} value={c.target} limits={LIMITS.target} show={(v) => cash(v)} set={(target) => set({ target })} />
+        <Step label="Stop loss, each trade" hint={`A lost round is ${cash(c.maxLoss)} with all 4 trades`} value={c.maxLoss / 4} limits={[1, 125, 1]} show={(v) => cash(v)} set={(v) => set({ maxLoss: v * 4 })} />
         <Step label="Trade size" hint="Bigger trades fill the baskets faster, but the spread eats more of each win" value={c.lot} limits={LIMITS.lot} show={(v) => v.toFixed(2)} set={(lot) => set({ lot })} />
-        <Step label="Close after" value={c.maxMinutes} limits={LIMITS.maxMinutes} show={hours} set={(maxMinutes) => set({ maxMinutes })} />
-        {unfit && <p class="note warn" role="status">{unfit === 'spread' ? `The bot cannot trade ${bad} like this: the spread would eat most of the profit. ${bad === 'XAUUSD' && c.cash === 'total' ? 'Gold needs “Each trade”.' : 'Choose a smaller trade size or a higher target.'}` : `The bot cannot trade ${bad} like this: the max loss is too small for this trade size.`}</p>}
+        <Step label="Close after" hint="“No limit” leaves every trade until its target or stop loss" value={c.maxMinutes} limits={LIMITS.maxMinutes} show={long} set={(maxMinutes) => set({ maxMinutes })} />
+        {unfit && <p class="note warn" role="status">{unfit === 'spread' ? `The bot cannot trade ${bad} like this: the spread would eat most of the profit. ${bad === 'XAUUSD' && c.cash === 'total' ? 'Gold needs “Each trade”.' : 'Choose a smaller trade size or a higher target.'}` : `The bot cannot trade ${bad} like this: the stop loss is too small for this trade size.`}</p>}
       </Card>
       <Card title="Markets">
         {PAIR_IDS.map((id) => <Switch key={id} id={'m-' + id} label={`${id}, ${PAIRS[id].name}`} hint={KNOWN[id]} on={c.pairs.includes(id)}
           set={(v) => { const pairs = v ? [...c.pairs, id] : c.pairs.filter((x) => x !== id); if (pairs.length) set({ pairs }); else s.say('Keep at least one market on'); }} />)}
       </Card>
       <Card title="Safety limits">
-        <Step label="Risk per round" hint="Refuses to trade if the max loss is more of the balance than this" value={c.riskPct} limits={LIMITS.riskPct} show={(v) => v + '%'} set={(riskPct) => set({ riskPct })} />
+        <Step label="Risk per round" hint="Refuses to trade if a lost round is more of the balance than this" value={c.riskPct} limits={LIMITS.riskPct} show={(v) => v + '%'} set={(riskPct) => set({ riskPct })} />
         <Step label="Losing rounds per day" hint="Then it stops until tomorrow" value={c.dayLossRounds} limits={LIMITS.dayLossRounds} show={String} set={(dayLossRounds) => set({ dayLossRounds })} />
         <Step label="Loss per day" value={c.dayLossPct} limits={LIMITS.dayLossPct} show={(v) => v + '%'} set={(dayLossPct) => set({ dayLossPct })} />
         <Step label="Lock after a drop of" hint="Measured from the best balance" value={c.dropPct} limits={LIMITS.dropPct} show={(v) => v + '%'} set={(dropPct) => set({ dropPct })} />
         <Step label="Rest after a loss" value={c.pauseAfterLoss} limits={LIMITS.pauseAfterLoss} show={(v) => v + ' min'} set={(pauseAfterLoss) => set({ pauseAfterLoss })} />
-        <button type="button" class="plain wide" onClick={() => { set({ ...DEFAULTS }); s.say('Settings are back to normal'); }}>Back to the tested settings</button>
+        <button type="button" class="plain wide" onClick={() => { set({ ...DEFAULTS }); s.say('Settings are back to normal'); }}>Back to the standard settings</button>
       </Card>
       <Card title="App">
         <Pick label="Look" value={s.prefs.theme} set={(theme) => s.setPrefs({ theme })} options={[['auto', 'Automatic'], ['dark', 'Dark'], ['light', 'Light']]} />

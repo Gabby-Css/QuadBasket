@@ -1,5 +1,14 @@
 **Four trades. Four baskets. One robot.** QuadBasket starts in practice mode: real currency prices, pretend money, no sign-up.
 
+## New in 1.3.0
+
+- **You choose the trading hours** (Settings → Trading hours): Any time, Evening, or your own hours. Ending hours never close an open trade.
+- **Each trade takes $1 profit or stops at a $10 loss.** A lost round is $40, so it cancels ten won rounds.
+- **No time limit** unless you set one. Trades stay open until the profit, the stop loss, or the Friday close.
+- To make room for the bigger stop: risk per round is now 5% and loss per day 8%. The bot needs $800 or more.
+- **In tests, trading at any time lost money from 2018 on.** The evening hours did better. Choose Evening for those.
+- The MetaTrader 5 robot follows the same rules (hours in GMT).
+
 ## New in 1.2.0
 
 - **Connect your Exness account** on phone or PC (Settings, or the card on Home). The app then trades it by itself. Start with a demo account.
@@ -25,7 +34,7 @@
 
 ## Please read this
 
-- The robot does not win every time. It made money in tests from 2005 to 2020. From May 2020 to 2025 it only broke even on EURUSD. In a replay of real 2026 prices (about 11 months, three markets) it lost a little or broke about even.
+- The robot does not win every time. In tests the evening hours made money (86% of rounds won); trading at any time lost money from 2018 on. One lost round takes back ten won ones.
 - Real money can be lost. Use a demo account for at least 3 months first.
 - The Exness connection was tested against a stand-in server, **not on a real Exness account**. Use a demo account and check it in Exness yourself.
 - The bot runs on your device: keep it on and online. On iPhone the app must stay open on screen.

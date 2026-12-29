@@ -80,7 +80,7 @@ function painter(el: HTMLElement, id: PairId, point: (i: number | null) => void)
     drawnLevels = sig;
     for (const x of lines) candles.removePriceLine(x);
     want = l ? [l.entry, l.cashOut, l.maxLoss] : [];
-    lines = l ? ([['Entry', l.entry, '--ink'], ['Cash out', l.cashOut, '--up'], ['Max loss', l.maxLoss, '--down']] as const)
+    lines = l ? ([['Entry', l.entry, '--ink'], ['Cash out', l.cashOut, '--up'], ['Stop loss', l.maxLoss, '--down']] as const)
       .map(([title, p, color]) => candles.createPriceLine({ price: p, title: roomy ? title : '', color: css(color), lineWidth: 1, lineStyle: LineStyle.LargeDashed })) : [];
   }
 
@@ -261,7 +261,7 @@ export function Chart({ id, close }: { id: PairId; close: () => void }) {
     `Over the last ${recent.length} candles: high ${price(Math.max(...recent.map((c) => c.h)))}, low ${price(Math.min(...recent.map((c) => c.l)))}.`,
     n >= 200 ? `EMA 50 is ${fast[n - 1] > slow[n - 1] ? 'above' : 'below'} EMA 200.` : '',
     n > 14 ? `RSI ${Math.round(power[n - 1])}, ${power[n - 1] < 30 ? 'below 30' : power[n - 1] > 70 ? 'above 70' : 'between 30 and 70'}.` : '',
-    levels && round ? `Round open, ${round.dir > 0 ? 'buying' : 'selling'}: entry ${price(levels.entry)}, cash out ${price(levels.cashOut)}, max loss ${price(levels.maxLoss)}.` : 'No round open.',
+    levels && round ? `Round open, ${round.dir > 0 ? 'buying' : 'selling'}: entry ${price(levels.entry)}, cash out ${price(levels.cashOut)}, stop loss ${price(levels.maxLoss)}.` : 'No round open.',
     done.length ? `${done.length} finished ${done.length === 1 ? 'round is' : 'rounds are'} marked with arrows.` : '',
   ].filter(Boolean).join(' ');
 
@@ -319,7 +319,7 @@ export function Chart({ id, close }: { id: PairId; close: () => void }) {
           <div><dt>{round.dir > 0 ? 'Buying' : 'Selling'} now</dt><dd class={`num ${tone(s.bot.roundNow(id))}`}>{signed(s.bot.roundNow(id))}</dd></div>
           <div class="entry"><dt>Entry</dt><dd class="num">{price(levels.entry)}</dd></div>
           <div class="cash"><dt>Cash out</dt><dd class="num">{price(levels.cashOut)}</dd></div>
-          <div class="loss"><dt>Max loss</dt><dd class="num">{price(levels.maxLoss)}</dd></div>
+          <div class="loss"><dt>Stop loss</dt><dd class="num">{price(levels.maxLoss)}</dd></div>
         </dl>
       )}
       <p id="trade-summary" class="trade-sr">{summary}</p>

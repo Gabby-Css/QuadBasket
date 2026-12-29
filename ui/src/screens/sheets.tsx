@@ -43,7 +43,7 @@ export function Sheets() {
   if (x.kind === 'nonstop') {
     return (
       <Sheet title="Non-stop loses money in tests" close={close}>
-        <p>It opens a new round as soon as the last one ends. In the long test it won about 86% of its rounds and still lost about $0.60 on every round, because each one pays the spread.</p>
+        <p>It opens a new round as soon as the last one ends. In tests it won about 86% of its rounds and still lost about 90 cents on every round, because each one pays the spread and a loss is ten times a win.</p>
         <p>With practice money it is a good way to see the baskets work.</p>
         <div class="two"><button type="button" class="plain" onClick={() => { s.setSettings({ entry: 'nonstop' }); close(); }}>Try Non-stop</button><button type="button" class="main" onClick={close}>Keep Smart</button></div>
       </Sheet>

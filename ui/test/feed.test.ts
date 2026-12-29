@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Bot, DEFAULTS, freshState } from '../src/bot/engine';
 import { Feed, FeedError, afterWeekend } from '../src/bot/feed';
 import { nextWindow } from '../src/bot/clock';
+import { OLD_SMART } from './old-rules';
 
 const at = (s: string) => Date.parse(s + 'Z') / 1000;
 const open = (t: number) => { const d = new Date(t * 1000); const m = d.getUTCHours() * 60 + d.getUTCMinutes(); const w = d.getUTCDay(); return w > 0 && w < 6 && !(w === 5 && m > 1255); };
@@ -55,18 +56,18 @@ describe('price history', () => {
 });
 
 describe('Friday', () => {
-  const day = (s: string) => new Date(nextWindow(at(s)).to * 1000).toISOString().slice(0, 16);
+  const day = (s: string) => new Date(nextWindow(at(s), { hours: 'evening', from: 8, to: 22 }).to * 1000).toISOString().slice(0, 16);
   it('stops at 20:00 GMT in winter and in summer', () => {
     expect(day('2026-12-11T12:00:00')).toBe('2026-12-11T20:00');
     expect(day('2026-07-10T12:00:00')).toBe('2026-07-10T20:00');
     expect(day('2026-12-10T12:00:00')).toBe('2026-12-10T21:55');
-    const b = new Bot({ ...DEFAULTS, pairs: ['EURUSD'] }, freshState(1000));
+    const b = new Bot({ ...DEFAULTS, ...OLD_SMART, pairs: ['EURUSD'] }, freshState(1000));
     expect(b.blocked('EURUSD', at('2026-12-11T19:59:00'))).toBe('');
     expect(b.blocked('EURUSD', at('2026-12-11T20:00:00'))).toBe('weekend');
     expect(b.blocked('EURUSD', at('2026-12-10T20:30:00'))).toBe('');
   });
   it('closes an open round before the last price of the week', () => {
-    const b = new Bot({ ...DEFAULTS, pairs: ['EURUSD'], entry: 'nonstop', target: 50, maxLoss: 20 }, freshState(10_000));
+    const b = new Bot({ ...DEFAULTS, ...OLD_SMART, pairs: ['EURUSD'], entry: 'nonstop', target: 50, maxLoss: 20 }, freshState(10_000));
     let t = at('2026-12-10T12:00:00'); let i = 0;
     for (; t < at('2026-12-11T19:59:00'); t += 60) { const p = 1.1 + 0.0002 * Math.sin(i++ / 40); b.candle('EURUSD', { t, o: p, h: p, l: p, c: p }); }
     expect(b.state.pairs.EURUSD?.round).toBeTruthy();

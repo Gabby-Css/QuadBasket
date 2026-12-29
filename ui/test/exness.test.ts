@@ -5,6 +5,7 @@ import { Exness, serverAddress } from '../src/exness/api';
 import { readKey, signedHeaders } from '../src/exness/sign';
 import { Trader, emptyLive, instrumentFor, type LiveSaved } from '../src/exness/trader';
 import { MockExness } from './mock-exness';
+import { OLD } from './old-rules';
 
 /** The worked example in Exness's signing guide: a made-up key, public on their site. */
 const DOC_KEY = '9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a';
@@ -45,7 +46,7 @@ async function rig(set: Partial<Settings> = {}, prep: (m: MockExness) => void = 
   const clock = shared?.clock ?? { t: WED };
   const m = shared?.m ?? new MockExness(() => clock.t);
   prep(m);
-  const settings: Settings = { ...DEFAULTS, pairs: ['EURUSD'], entry: 'nonstop', ...set };
+  const settings: Settings = { ...DEFAULTS, ...OLD, pairs: ['EURUSD'], entry: 'nonstop', ...set };
   const signal: { dir: 1 | -1; bar: number } = { dir: 1, bar: WED - 300 };
   const told: string[] = [];
   let store = '';
@@ -122,6 +123,16 @@ describe('a round on the account', () => {
     await r.step(60);
     expect(r.m.orders.length).toBe(4);
     expect(r.trader.profit.EURUSD).toBeCloseTo(-0.4, 2);
+  });
+  test('the standard rules send a $10 stop loss and a $1 target on every trade', async () => {
+    const r = await running({ maxLoss: DEFAULTS.maxLoss, riskPct: DEFAULTS.riskPct, maxMinutes: DEFAULTS.maxMinutes });
+    expect(r.m.orders.length).toBe(4);
+    for (const o of r.m.orders) {
+      expect(Number(o.stop_loss_price)).toBeCloseTo(1.10005 - 0.01, 4); // 100 pips at 0.01 lot
+      expect(Number(o.take_profit_price)).toBeCloseTo(1.10005 + 0.001, 4);
+    }
+    await r.step(3 * 86_400 - 3600 * 24); // two days on, no time limit closes anything
+    expect(r.trader.rounds[0]).toMatchObject({ status: 'open' });
   });
   test('when the targets are hit at Exness the round is booked from its history', async () => {
     const r = await running();

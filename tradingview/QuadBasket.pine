@@ -15,20 +15,21 @@ g1 = "1. The round"
 cashMode   = input.string("Each trade", "Profit target applies to", options=["Each trade", "All 4 together"], group=g1)
 lots       = input.float(0.01, "Lot size of each trade", minval=0.01, step=0.01, group=g1)
 target     = input.float(1.0, "Profit target (account money)", minval=0.1, step=0.1, group=g1)
-maxLoss    = input.float(12.0, "Max loss per round, all 4 trades", minval=1.0, step=1.0, group=g1)
-maxMinutes = input.int(480, "Close the round after this many minutes", minval=1, group=g1)
+maxLoss    = input.float(40.0, "Stop loss of a round, all 4 trades ($10 each)", minval=1.0, step=1.0, group=g1)
+maxMinutes = input.int(0, "Close the round after this many minutes (0 = never)", minval=0, group=g1)
 
 g2 = "2. The strategy"
 fastLen  = input.int(50, "Fast trend average", minval=1, group=g2)
 slowLen  = input.int(200, "Slow trend average", minval=2, group=g2)
 rsiLen   = input.int(14, "RSI period", minval=2, group=g2)
 rsiLevel = input.float(30.0, "Buy dip below this RSI (sell above 100 minus this)", minval=1, maxval=49, group=g2)
+anyTime  = input.bool(true, "Trade at any time of day (except the daily price change)", group=g2)
 fromNY   = input.int(1400, "Start opening rounds, New York time (HHMM)", group=g2)
 toNY     = input.int(1655, "Stop opening rounds, New York time (HHMM)", group=g2)
 
 g3 = "3. Safety"
-maxRiskPct    = input.float(2.0, "Max loss per round may not exceed this % of balance", group=g3)
-dayLossPct    = input.float(2.0, "Stop for the day after losing this % of balance", group=g3)
+maxRiskPct    = input.float(5.0, "Max loss per round may not exceed this % of balance", group=g3)
+dayLossPct    = input.float(8.0, "Stop for the day after losing this % of balance", group=g3)
 dayLossRounds = input.int(2, "Stop for the day after this many losing rounds", group=g3)
 maxDropPct    = input.float(10.0, "Lock after dropping this % from the best", group=g3)
 pauseMin      = input.int(60, "Pause after a losing round (minutes)", group=g3)
@@ -88,7 +89,7 @@ balance  = strategy.initial_capital + strategy.netprofit
 nyTime   = hour(time_close, NY) * 100 + minute(time_close, NY)
 nyDay    = dayofweek(time_close, NY)
 weekend  = nyDay == dayofweek.saturday or nyDay == dayofweek.sunday or (nyDay == dayofweek.friday and nyTime >= 1600)
-inHours  = not weekend and nyTime >= fromNY and nyTime < toNY
+inHours  = not weekend and (anyTime ? (nyTime < 1655 or nyTime >= 1900) : (nyTime >= fromNY and nyTime < toNY))
 dayStop  = strategy.netprofit - dayBase <= -balance * dayLossPct / 100.0 or dayLosses >= dayLossRounds
 tooSmall = maxLoss > balance * maxRiskPct / 100.0
 
@@ -112,7 +113,7 @@ if pending
     for i = 1 to LEGS
         strategy.exit("X" + str.tostring(i), from_entry="T" + str.tostring(i), profit=tpTicks, loss=slTicks)
 
-tooLong = time_close - roundStart >= maxMinutes * 60000
+tooLong = maxMinutes > 0 and time_close - roundStart >= maxMinutes * 60000
 friday  = (nyDay == dayofweek.friday and nyTime >= 1645) or nyDay == dayofweek.saturday
 if strategy.position_size != 0 and (tooLong or friday)
     strategy.close_all(comment=tooLong ? "time limit" : "weekend")

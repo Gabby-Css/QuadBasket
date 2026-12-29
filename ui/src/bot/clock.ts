@@ -56,14 +56,34 @@ export const FRIDAY_LAST = 1200;
 export const FRIDAY_OUT = 1245;
 export const gmt = (t: number) => Math.floor((((t % DAY) + DAY) % DAY) / 60);
 
-/** The next time the smart hours open, and when they close. Weekends are skipped. */
-export function nextWindow(t: number): { from: number; to: number; open: boolean } {
-  for (let d = 0; d < 5; d++) {
-    const from = nyAt(t, 840, d);
-    const dow = newYork(from).dow;
-    if (dow === 0 || dow === 6) continue;
-    const to = dow === 5 ? Math.min(nyAt(t, 960, d), Math.floor(from / DAY) * DAY + FRIDAY_LAST * 60) : nyAt(t, 1015, d);
-    if (t < to) return { from, to, open: t >= from };
-  }
-  return { from: t, to: t, open: false };
+/** When rounds may open: any time, the tested New York evening, or the user's own hours on this device's clock. */
+export interface Hours { hours: 'any' | 'evening' | 'own'; from: number; to: number }
+
+export function inHours(h: Hours, t: number): boolean {
+  if (h.hours === 'evening') { const { minute } = newYork(t); return minute >= 840 && minute < 1015; }
+  if (h.hours !== 'own' || h.from === h.to) return true;
+  const now = new Date(t * 1000).getHours();
+  return h.from < h.to ? now >= h.from && now < h.to : now >= h.from || now < h.to; // over midnight
+}
+
+/** Why the market itself is no place to open a round, whatever hours were chosen. */
+export function marketRest(t: number, earlyFriday: boolean): 'weekend' | 'daychange' | '' {
+  const ny = newYork(t);
+  if (ny.dow === 6 || ny.dow === 0 || (ny.dow === 5 && (ny.minute >= 960 || (earlyFriday && gmt(t) >= FRIDAY_LAST)))) return 'weekend';
+  // Spreads are several times wider around 17:00 New York
+  return ny.minute >= 1015 && ny.minute < 1140 ? 'daychange' : '';
+}
+
+/** The next time rounds may open (now, if they may), and when that stops. */
+export function nextWindow(t: number, h: Hours): { from: number; to: number; open: boolean } {
+  const STEP = 300; // every boundary falls on a 5 minute mark
+  const may = (x: number) => !marketRest(x, true) && inHours(h, x);
+  const WEEK = (8 * 86_400) / STEP;
+  let from = t;
+  let i = 0;
+  while (!may(from) && i++ < WEEK) from = (Math.floor(from / STEP) + 1) * STEP;
+  if (!may(from)) return { from: t, to: t, open: false };
+  let to = (Math.floor(from / STEP) + 1) * STEP;
+  while (may(to) && i++ < 2 * WEEK) to += STEP;
+  return { from, to, open: from === t };
 }

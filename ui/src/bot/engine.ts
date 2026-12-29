@@ -5,7 +5,7 @@
  * Feed it one-minute candles (or live prices) in time order. Prices are middle prices.
  * It opens 4 practice trades as one round, cashes out at the target and waits for the next setup.
  */
-import { FRIDAY_LAST, FRIDAY_OUT, gmt, newYork } from './clock';
+import { FRIDAY_OUT, gmt, newYork, inHours, marketRest } from './clock';
 
 export const LEGS = 4;
 
@@ -42,10 +42,17 @@ export const PAIR_IDS = Object.keys(PAIRS) as PairId[];
 export interface Settings {
   pairs: PairId[];
   entry: 'smart' | 'nonstop';
+  /** When rounds may open. Hours that end never close a trade. */
+  hours: 'any' | 'evening' | 'own';
+  /** the user's own hours, 0 to 23 on this device's clock; the same twice means all day */
+  from: number;
+  to: number;
   cash: 'each' | 'total';
   lot: number;
   target: number;
+  /** of a whole round; each of the 4 trades stops at a quarter of it */
   maxLoss: number;
+  /** 0 = no time limit */
   maxMinutes: number;
   rsiLevel: number;
   riskPct: number;
@@ -58,18 +65,28 @@ export interface Settings {
 export const DEFAULTS: Settings = {
   pairs: ['GBPUSD', 'AUDUSD', 'EURUSD'],
   entry: 'smart',
+  hours: 'any',
+  from: 8,
+  to: 22,
   cash: 'each',
   lot: 0.01,
   target: 1,
-  maxLoss: 12,
-  maxMinutes: 480,
+  maxLoss: 40,
+  maxMinutes: 0,
   rsiLevel: 30,
-  riskPct: 2,
-  dayLossPct: 2,
+  riskPct: 5,
+  dayLossPct: 8,
   dayLossRounds: 2,
   dropPct: 10,
   pauseAfterLoss: 60,
 };
+
+/** 1.3: a $10 stop on each trade and no time limit. Settings still at the old standard move along, chosen ones stay. */
+export function upgrade(x: Partial<Settings> | undefined): Partial<Settings> {
+  const s = { ...x };
+  for (const [k, old] of [['maxLoss', 12], ['maxMinutes', 480], ['riskPct', 2], ['dayLossPct', 2]] as const) if (s[k] === old) s[k] = DEFAULTS[k];
+  return s;
+}
 
 /** The last two happen only on a broker account. */
 export type Reason = 'cash out' | 'max loss' | 'time limit' | 'weekend' | 'closed by you' | 'could not open all 4 trades' | 'one trade already closed' | 'result not confirmed';
@@ -336,7 +353,7 @@ export class Bot {
       }
     }
     if (r.legs.some((l) => l.result == null)) {
-      if (t - r.opened >= r.maxMinutes * 60) reason = 'time limit';
+      if (r.maxMinutes > 0 && t - r.opened >= r.maxMinutes * 60) reason = 'time limit';
       else if ((dow === 5 && (minute >= 1005 || (this.earlyFriday && gmt(t) >= FRIDAY_OUT))) || dow === 6) reason = 'weekend';
       else return;
       this.closeLegs(r, out, per, fee);
@@ -417,11 +434,9 @@ export class Bot {
     if (c.maxLoss > (s.balance * c.riskPct) / 100 + 1e-9) return 'balance';
     if (s.dayPL <= (-s.balance * c.dayLossPct) / 100 || s.dayLosses >= c.dayLossRounds) return 'day';
     if (t < (s.pauseUntil[id] ?? 0)) return 'resting';
-    const ny = newYork(t);
-    if (ny.dow === 6 || ny.dow === 0 || (ny.dow === 5 && (ny.minute >= 960 || (this.earlyFriday && gmt(t) >= FRIDAY_LAST)))) return 'weekend';
-    if (ny.minute >= 1015 && ny.minute < 1140) return 'daychange';
-    if (c.entry === 'smart' && (ny.minute < 840 || ny.minute >= 1015)) return 'hours';
-    return '';
+    const rest = marketRest(t, this.earlyFriday);
+    if (rest) return rest;
+    return inHours(c, t) ? '' : 'hours';
   }
 
   /** Why these settings can never open a round, or ''. */

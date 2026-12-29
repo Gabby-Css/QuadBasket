@@ -2,10 +2,11 @@ import { describe, expect, test } from 'vitest';
 import { newYork, nextWindow, nyOffset } from '../src/bot/clock';
 import { Bot, DEFAULTS, freshState, type BotEvent, type Settings } from '../src/bot/engine';
 import { synth } from './synth';
+import { OLD } from './old-rules';
 
 const WED = Date.UTC(2026, 0, 14, 15) / 1000; // Wednesday 10:00 in New York
 function ready(set: Partial<Settings> = {}, balance = 1000, dir = 1, at = WED) {
-  const bot = new Bot({ ...DEFAULTS, pairs: ['EURUSD'], entry: 'nonstop', ...set }, freshState(balance));
+  const bot = new Bot({ ...DEFAULTS, ...OLD, pairs: ['EURUSD'], entry: 'nonstop', ...set }, freshState(balance));
   let p = 1.1;
   for (let i = 300; i > 0; i--) { bot.learn('EURUSD', { t: at - i * 300, o: p, h: p, l: p, c: (p += dir * 0.000005) }); }
   const ev: BotEvent[] = [];
@@ -14,6 +15,8 @@ function ready(set: Partial<Settings> = {}, balance = 1000, dir = 1, at = WED) {
   const go = (price: number, sec = 1) => { t += sec; bot.tick('EURUSD', t, price); };
   return { bot, go, ev, p, now: () => t, round: () => bot.state.pairs.EURUSD!.round };
 }
+
+const EVENING = { hours: 'evening', from: 8, to: 22 } as const;
 
 describe('a round', () => {
   test('opens exactly 4 trades and starts at minus the spread', () => {
@@ -73,7 +76,7 @@ describe('safety', () => {
 
 describe('closing the app changes nothing', () => {
   test('random stops and restarts give the same rounds and balance', () => {
-    const prices = synth(200, 11); const set = { ...DEFAULTS, pairs: ['GBPUSD' as const] };
+    const prices = synth(200, 11); const set = { ...DEFAULTS, ...OLD, pairs: ['GBPUSD' as const] };
     const a = new Bot(set, freshState(1000)); for (const c of prices) a.candle('GBPUSD', c);
     let b = new Bot(set, freshState(1000)); let k = 1;
     for (let i = 0; i < prices.length; i++) { b.candle('GBPUSD', prices[i]); if (i % (k = (k * 7919) % 5000 + 300) === 0) b = new Bot(set, JSON.parse(JSON.stringify(b.state))); }
@@ -89,5 +92,5 @@ describe('clock', () => {
     const f = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', hour: '2-digit', minute: '2-digit', weekday: 'short' });
     for (let t = Date.UTC(2024, 0, 1) / 1000; t < Date.UTC(2028, 0, 1) / 1000; t += 35_557) { const p = Object.fromEntries(f.formatToParts(t * 1000).map((x) => [x.type, x.value])); const n = newYork(t); expect(n.minute).toBe(+p.hour * 60 + +p.minute); expect(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][n.dow]).toBe(p.weekday); }
   });
-  test('next window skips the weekend', () => { const w = nextWindow(Date.UTC(2026, 0, 17, 12) / 1000); expect(new Date(w.from * 1000).toISOString()).toBe('2026-01-19T19:00:00.000Z'); expect(new Date(w.to * 1000).toISOString()).toBe('2026-01-19T21:55:00.000Z'); });
+  test('next window skips the weekend', () => { const w = nextWindow(Date.UTC(2026, 0, 17, 12) / 1000, EVENING); expect(new Date(w.from * 1000).toISOString()).toBe('2026-01-19T19:00:00.000Z'); expect(new Date(w.to * 1000).toISOString()).toBe('2026-01-19T21:55:00.000Z'); });
 });

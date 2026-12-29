@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Bot, DEFAULTS, freshPair, freshState, type Candle, type PairId, type Round } from '../src/bot/engine';
 import { ema, indexAt, localTimes, merge, reach, roundLevels, rsi } from '../src/ui/candles';
+import { OLD_SMART } from './old-rules';
 
 declare const process: { env: Record<string, string | undefined> };
 const at = (iso: string) => Date.parse(iso) / 1000;
@@ -8,7 +9,7 @@ const flat = (t: number, c: number): Candle => ({ t, o: c, h: c, l: c, c });
 
 describe('indicators', () => {
   it('match the bot on the same 5-minute closes', () => {
-    const bot = new Bot({ ...DEFAULTS }, freshState(1000));
+    const bot = new Bot({ ...DEFAULTS, ...OLD_SMART }, freshState(1000));
     let c = 1.27;
     const list = Array.from({ length: 600 }, (_, i) => flat(at('2026-12-14T00:00:00Z') + i * 300, (c += Math.sin(i * 1.7) * 0.0004 + Math.sin(i / 40) * 0.0001)));
     for (const x of list) bot.learn('GBPUSD', x);
@@ -63,7 +64,7 @@ describe('candles', () => {
 describe('round levels', () => {
   const t = at('2026-12-15T20:00:00Z');
   const run = (pair: PairId, dir: 1 | -1, price: number) => {
-    const bot = new Bot({ ...DEFAULTS }, freshState(1000));
+    const bot = new Bot({ ...DEFAULTS, ...OLD_SMART }, freshState(1000));
     const round: Round = { pair, dir, opened: t - 1, fee: -0.24, cash: 'each', target: 1, maxLoss: 12, lot: 0.01, maxMinutes: 480, legs: Array.from({ length: 4 }, () => ({ open: 1.3, result: null })) };
     bot.state.pairs[pair] = { ...freshPair(), t: t - 1, price: 1.3, round };
     bot.tick(pair, t, price);

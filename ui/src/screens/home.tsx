@@ -23,11 +23,11 @@ export function waiting(id: PairId, s: ReturnType<typeof useStore>): string {
     case 'resting': return `Resting after a loss, ${span((s.state.pauseUntil[id] ?? now) - now)}`;
     case 'weekend': return 'Closed for the weekend';
     case 'daychange': return 'Day change, prices are poor';
-    case 'hours': return `Opens ${clock(nextWindow(now).from)}`;
+    case 'hours': return `Opens ${clock(nextWindow(now, s.settings).from)}`;
     default: {
       if (!p || p.bars < 250) return 'Loading prices';
       const no = s.bot.unfit(id, p.price);
-      return no === 'spread' ? 'Trade size too big for this target' : no === 'stop' ? 'Max loss too small for this size' : s.settings.entry === 'smart' ? 'Watching for a dip' : 'Ready for the next round';
+      return no === 'spread' ? 'Trade size too big for this target' : no === 'stop' ? 'Stop loss too small for this size' : s.settings.entry === 'smart' ? 'Watching for a dip' : 'Ready for the next round';
     }
   }
 }
@@ -42,7 +42,7 @@ export function Home() {
   const round = id ? s.state.pairs[id]!.round! : null;
   const target = round ? s.bot.roundTarget(round) : 0;
   const value = id ? s.bot.roundNow(id) : 0;
-  const w = nextWindow(now);
+  const w = nextWindow(now, s.settings);
   const smart = s.settings.entry === 'smart';
   const midnight = new Date(now * 1000).setHours(0, 0, 0, 0) / 1000;
   let today = 0;
@@ -74,8 +74,9 @@ export function Home() {
         ) : (
           <div class="sum idle">
             <div>
-              <h2>{!s.on ? 'The bot is off' : s.state.locked || small ? 'The bot is not trading' : !smart ? 'Waiting for the next price' : w.open ? 'Watching for a dip' : 'Waiting for the market window'}</h2>
-              <p>{!s.on ? 'Switch it on to let it open rounds.' : !smart ? 'Non-stop mode opens a new round as soon as it can.' : w.open ? `It may open a round until ${clock(w.to)}. Most evenings it finds nothing.` : `Rounds open between ${clock(w.from)} and ${clock(w.to)}. Starts in ${span(w.from - now)}.`}</p>
+              <h2>{!s.on ? 'The bot is off' : s.state.locked || small ? 'The bot is not trading' : !w.open ? 'Waiting for the trading hours' : smart ? 'Watching for a dip' : 'Waiting for the next price'}</h2>
+              <p>{!s.on ? 'Switch it on to let it open rounds.' : !w.open ? `Rounds can open again at ${clock(w.from)}, in ${span(w.from - now)}.` : s.settings.hours === 'any' ? 'It may open a round at any time. It waits for a good moment.' : `It may open a round until ${clock(w.to)}.`}</p>
+              <p class="hint">Each trade: take profit {cash(s.settings.cash === 'each' ? s.settings.target : s.settings.target / 4)}, stop loss {cash(s.settings.maxLoss / 4)}</p>
             </div>
           </div>
         )}

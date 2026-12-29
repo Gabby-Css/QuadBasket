@@ -7,7 +7,9 @@
 //|  Starts on DEMO only. See "Real money" in the inputs.            |
 //|                                                                  |
 //|  No robot wins every round. A losing round is normal and is      |
-//|  capped by "Max loss per round". Never remove that cap.          |
+//|  capped by "Stop loss": each of the 4 trades has its own.        |
+//|  Never remove it. With the standard values one lost round        |
+//|  (4 x 10) takes back 10 won rounds (4 x 1).                      |
 //+------------------------------------------------------------------+
 #property copyright "QuadBasket"
 #property version   "1.00"
@@ -27,7 +29,14 @@ enum ENUM_CASHOUT
 enum ENUM_ENTRY
   {
    ENTRY_SMART   = 0, // Smart: wait for a good setup
-   ENTRY_NONSTOP = 1  // Non-stop: always in (LOST money in tests)
+   ENTRY_NONSTOP = 1  // Non-stop: open again at once (LOST money in tests)
+  };
+
+enum ENUM_HOURS
+  {
+   HOURS_ANY     = 0, // Any time
+   HOURS_EVENING = 1, // New York evening (times below)
+   HOURS_MINE    = 2  // My own hours (From and To below)
   };
 
 enum ENUM_STATE
@@ -42,31 +51,36 @@ input group "1. The round"
 input double          InpLot            = 0.01;        // Lot size of each trade
 input ENUM_CASHOUT    InpCashMode       = CASH_EACH;   // Cash out when profit reaches the target on
 input double          InpTarget         = 1.00;        // Profit target (account money)
-input double          InpMaxLoss        = 12.00;       // Max loss per round, all 4 trades (account money)
-input int             InpMaxMinutes     = 480;         // Close the round after this many minutes
+input double          InpStopLoss       = 10.00;       // Stop loss of EACH trade (account money)
+input int             InpMaxMinutes     = 0;           // Close a round after this many minutes (0 = never)
 
-input group "2. The strategy"
+input group "2. Trading hours (only for opening new rounds)"
+input ENUM_HOURS      InpHours          = HOURS_ANY;   // When may the robot open rounds?
+input int             InpFromHour       = 8;           // My hours: from, GMT (0-23)
+input int             InpToHour         = 22;          // My hours: to, GMT (0-23, same as From = all day)
+input int             InpFromNY         = 1400;        // New York evening: from, New York time (HHMM)
+input int             InpToNY           = 1655;        // New York evening: to, New York time (HHMM)
+input int             InpServerMinusNY  = -1;          // Broker clock minus New York, hours (-1 = automatic)
+
+input group "3. The strategy"
 input ENUM_ENTRY      InpEntry          = ENTRY_SMART; // When to open a round
 input ENUM_TIMEFRAMES InpTF             = PERIOD_M5;   // Chart timeframe used for signals
 input int             InpFastEMA        = 50;          // Fast trend average
 input int             InpSlowEMA        = 200;         // Slow trend average
 input int             InpRSI            = 14;          // RSI period
 input double          InpRSILevel       = 30.0;        // Buy dip below this RSI (sell above 100 minus this)
-input int             InpFromNY         = 1400;        // Start opening rounds, New York time (HHMM)
-input int             InpToNY           = 1655;        // Stop opening rounds, New York time (HHMM)
-input int             InpServerMinusNY  = -1;          // Broker clock minus New York, hours (-1 = automatic)
 
-input group "3. Safety"
+input group "4. Safety"
 input double          InpMaxSpreadPips  = 2.0;         // Skip when the spread is wider than this (pips)
 input double          InpMaxSpreadGold  = 4.0;         // Same limit for gold (XAUUSD), where 1 pip = $0.10
-input double          InpMaxRiskPct     = 2.0;         // Max loss per round may not exceed this % of balance
-input double          InpDayLossPct     = 2.0;         // Stop for the day after losing this % of balance
+input double          InpMaxRiskPct     = 5.0;         // A round (4 stop losses) may risk this % of balance
+input double          InpDayLossPct     = 8.0;         // Stop for the day after losing this % of balance
 input int             InpDayLossRounds  = 2;           // Stop for the day after this many losing rounds
 input double          InpMaxDropPct     = 10.0;        // Lock the bot after dropping this % from its best
 input int             InpPauseAfterLoss = 60;          // Pause after a losing round (minutes)
 input string          InpRealMoney      = "";          // Real money: type GO LIVE to unlock
 
-input group "4. Other"
+input group "5. Other"
 input long            InpMagic          = 440011;      // Bot ID (keep it different from other robots)
 input bool            InpPhoneAlerts    = false;       // Send each result to the MT5 phone app
 input bool            InpPanel          = true;        // Show the panel on the chart
@@ -121,6 +135,12 @@ string Money(const double v)
 double RoundTarget()
   {
    return InpCashMode == CASH_EACH ? InpTarget * LEGS : InpTarget;
+  }
+
+//--- what a round loses when all 4 trades hit their stop loss
+double RoundMaxLoss()
+  {
+   return InpStopLoss * LEGS;
   }
 
 bool IsGold()
@@ -223,6 +243,46 @@ int DayOfWeekOf(const datetime t)
    MqlDateTime s;
    TimeToStruct(t, s);
    return s.day_of_week;
+  }
+
+//--- GMT is New York + 4 hours in US summer time (2nd Sunday of March to 1st Sunday of
+//    November) and + 5 hours in winter. The switch is on a Sunday, while the market is closed.
+datetime GMTTime()
+  {
+   datetime ny = NYTime();
+   MqlDateTime s;
+   TimeToStruct(ny, s);
+   int sunday = s.day - s.day_of_week;                // date of the latest Sunday
+   bool summer = (s.mon > 3 && s.mon < 11) || (s.mon == 3 && sunday >= 8) || (s.mon == 11 && sunday < 1);
+   return ny + (summer ? 4 : 5) * 3600;
+  }
+
+//--- do the chosen trading hours allow a new round now? Open trades do not care.
+bool InHours()
+  {
+   if(InpHours == HOURS_EVENING)
+     {
+      int hm = HHMM(NYTime());
+      return hm >= InpFromNY && hm < InpToNY;
+     }
+   if(InpHours != HOURS_MINE || InpFromHour == InpToHour)
+      return true;
+   MqlDateTime s;
+   TimeToStruct(GMTTime(), s);
+   if(InpFromHour < InpToHour)
+      return s.hour >= InpFromHour && s.hour < InpToHour;
+   return s.hour >= InpFromHour || s.hour < InpToHour;  // over midnight
+  }
+
+//--- the chosen trading hours in words
+string HoursText()
+  {
+   if(InpHours == HOURS_EVENING)
+      return StringFormat("%02d:%02d-%02d:%02d New York time", InpFromNY / 100, InpFromNY % 100,
+                          InpToNY / 100, InpToNY % 100);
+   if(InpHours == HOURS_MINE && InpFromHour != InpToHour)
+      return StringFormat("%02d:00-%02d:00 GMT", InpFromHour, InpToHour);
+   return "any time";
   }
 
 //+------------------------------------------------------------------+
@@ -488,11 +548,11 @@ void SyncStops()
       double cost = sumCost;
       double per  = perLot * sumLots;
       double win  = RoundTarget();
-      double lose = InpMaxLoss;
+      double lose = RoundMaxLoss();
       if(InpCashMode == CASH_EACH)
         {
          win  = InpTarget;
-         lose = InpMaxLoss / LEGS;
+         lose = InpStopLoss;
          per  = perLot * PositionGetDouble(POSITION_VOLUME);
          open = PositionGetDouble(POSITION_PRICE_OPEN);
          cost = PositionGetDouble(POSITION_SWAP)
@@ -700,7 +760,7 @@ void OpenRound(const int dir)
       double ask = SymbolInfoDouble(_Symbol, SYMBOL_ASK);
       double entry = dir > 0 ? ask : bid;
       double now   = dir > 0 ? bid : ask;
-      double sl = ToTick(entry - dir * InpMaxLoss / LEGS / per, dir);
+      double sl = ToTick(entry - dir * InpStopLoss / per, dir);
       double tp = ToTick(entry + dir * RoundTarget() / LEGS / per, dir);
       if(dir * (tp - now) <= gap)
          tp = 0.0;                                    // too close for this broker: the bot closes it itself
@@ -812,8 +872,8 @@ string Blocked()
       return "Trading is limited on this symbol";
 
    double balance = AccountInfoDouble(ACCOUNT_BALANCE);
-   if(InpMaxLoss > balance * InpMaxRiskPct / 100.0 + 1e-9)
-      return "Balance too small. Needs " + Money(InpMaxLoss * 100.0 / InpMaxRiskPct);
+   if(RoundMaxLoss() > balance * InpMaxRiskPct / 100.0 + 1e-9)
+      return "Balance too small. Needs " + Money(RoundMaxLoss() * 100.0 / InpMaxRiskPct);
    if(g_dayPL <= -balance * InpDayLossPct / 100.0 || g_dayLosses >= InpDayLossRounds)
       return "Daily loss limit hit. Back tomorrow";
    if(TimeCurrent() < g_pauseUntil)
@@ -826,8 +886,8 @@ string Blocked()
       return "Weekend";
    if(hm >= 1655 && hm < 1900)
       return "Waiting: spreads are wide at the day change";
-   if(InpEntry == ENTRY_SMART && (hm < InpFromNY || hm >= InpToNY))
-      return StringFormat("Waiting for %02d:%02d New York time", InpFromNY / 100, InpFromNY % 100);
+   if(!InHours())
+      return "Waiting for " + HoursText();
    return "";
   }
 
@@ -842,10 +902,10 @@ string TooExpensive(const int dir)
       return StringFormat("Spread too wide: %.1f pips", SpreadPips());
    if(spread * per * LEGS > 0.6 * RoundTarget() + 1e-9)
       return "Spread eats too much of the target";
-   double slDist = InpMaxLoss / LEGS / per;
+   double slDist = InpStopLoss / per;
    double gap = _Point * (double)SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL);
    if(slDist < 3.0 * spread || slDist - spread <= gap)
-      return "Max loss is too tight for this lot size";
+      return "Stop loss is too tight for this lot size";
    double margin = 0.0;
    double price = SymbolInfoDouble(_Symbol, dir > 0 ? SYMBOL_ASK : SYMBOL_BID);
    if(!OrderCalcMargin(dir > 0 ? ORDER_TYPE_BUY : ORDER_TYPE_SELL, _Symbol, InpLot, price, margin))
@@ -1030,11 +1090,11 @@ void ManageRound(const int n)
    string why = "";
    if(n > LEGS)
       why = "too many trades";
-   else if(g_net <= -InpMaxLoss)
+   else if(g_net <= -RoundMaxLoss())
       why = "max loss";
    else if(g_net >= RoundTarget())
       why = "cash out";
-   else if(TimeCurrent() - g_start >= InpMaxMinutes * 60)
+   else if(InpMaxMinutes > 0 && TimeCurrent() - g_start >= InpMaxMinutes * 60)
       why = "time limit";
    else if((dow == 5 && HHMM(ny) >= 1645) || dow == 6)
       why = "weekend";
@@ -1064,7 +1124,7 @@ void CashOutEach()
       if(!PositionSelectByTicket(g_live[k]))
          continue;
       double net = SelectedNet(LegIndex((ulong)PositionGetInteger(POSITION_IDENTIFIER)));
-      if(net < InpTarget && net > -InpMaxLoss / LEGS - 0.005)
+      if(net < InpTarget && net > -InpStopLoss - 0.005)
          continue;
       if(!g_trade.PositionClose(g_live[k]) || g_trade.ResultRetcode() != TRADE_RETCODE_DONE)
          g_nextTry = GetTickCount64() + 1000;
@@ -1140,7 +1200,7 @@ void WriteStatus()
    j += ",\"legs\":" + IntegerToString(on ? ArraySize(g_live) : 0);
    j += ",\"net\":" + DoubleToString(on ? g_net : 0.0, 2);
    j += ",\"target\":" + DoubleToString(RoundTarget(), 2);
-   j += ",\"maxLoss\":" + DoubleToString(InpMaxLoss, 2);
+   j += ",\"maxLoss\":" + DoubleToString(RoundMaxLoss(), 2);
    j += ",\"since\":" + IntegerToString(since);
    j += ",\"today\":" + DoubleToString(g_dayPL, 2);
    j += ",\"total\":" + DoubleToString(g_total, 2);
@@ -1276,7 +1336,7 @@ void DrawPanel()
    color white = clrWhite, dim = C'150,160,175', green = C'70,200,130', red = C'240,100,95';
    if(ObjectFind(0, PNL + "bg") < 0)
      {
-      Box("bg", 10, 24, 330, 236, C'22,27,36');
+      Box("bg", 10, 24, 330, 276, C'22,27,36');
       Box("track", 26, 118, 298, 6, C'48,56,70');
       Box("fill", 26, 118, 1, 6, green);
      }
@@ -1294,16 +1354,22 @@ void DrawPanel()
    double target = RoundTarget();
    double shown = on ? g_net : 0.0;
    Text("net", 26, 82, on ? Money(shown) + "  of  " + Money(target) : "No round open", shown < 0.0 ? red : white, 13);
-   double part = MathMax(0.0, MathMin(1.0, target > 0.0 ? MathAbs(shown) / (shown < 0.0 ? InpMaxLoss : target) : 0.0));
+   double part = MathMax(0.0, MathMin(1.0, target > 0.0 ? MathAbs(shown) / (shown < 0.0 ? RoundMaxLoss() : target) : 0.0));
    ObjectSetInteger(0, PNL + "fill", OBJPROP_XSIZE, (int)MathMax(1.0, 298.0 * part));
    ObjectSetInteger(0, PNL + "fill", OBJPROP_BGCOLOR, shown < 0.0 ? red : green);
    Text("a", 26, 134, StringFormat("Trades open %d of %d      Spread %.1f pips", ArraySize(g_live), LEGS, SpreadPips()), dim, 9);
    Text("b", 26, 154, StringFormat("Rounds %d      Won %d      Lost %d", g_rounds, g_wins, g_rounds - g_wins), dim, 9);
    Text("c", 26, 174, "Today " + Money(g_dayPL) + "      Total " + Money(g_total), g_total < 0.0 ? red : green, 9);
    Text("d", 26, 194, "New York time " + TimeToString(NYTime(), TIME_MINUTES), dim, 9);
-   Button("pause", 26, 220, 94, g_paused ? "Resume" : "Pause", C'52,92,150');
-   Button("close", 128, 220, 94, "Close now", C'150,62,58');
-   Button("unlock", 230, 220, 94, "Unlock", g_locked ? C'176,122,30' : C'60,68,82');
+   string hours = "Trading hours: " + HoursText();
+   if(InpHours == HOURS_MINE)
+      hours += " (now " + TimeToString(GMTTime(), TIME_MINUTES) + (InpFromHour == InpToHour ? " GMT)" : ")");
+   Text("e", 26, 214, hours, dim, 9);
+   Text("f", 26, 234, (InpCashMode == CASH_EACH ? "Each trade: target " : "All 4 trades: target ") + Money(InpTarget) +
+        ", stop " + Money(InpCashMode == CASH_EACH ? InpStopLoss : RoundMaxLoss()), dim, 9);
+   Button("pause", 26, 260, 94, g_paused ? "Resume" : "Pause", C'52,92,150');
+   Button("close", 128, 260, 94, "Close now", C'150,62,58');
+   Button("unlock", 230, 260, 94, "Unlock", g_locked ? C'176,122,30' : C'60,68,82');
    ChartRedraw(0);
   }
 
@@ -1359,10 +1425,11 @@ bool Setup()
 int OnInit()
   {
    ArrayResize(g_live, 0);
-   if(InpLot <= 0.0 || InpTarget <= 0.0 || InpMaxLoss <= 0.0 || InpMaxMinutes < 1 || InpFastEMA < 1 ||
+   if(InpLot <= 0.0 || InpTarget <= 0.0 || InpStopLoss <= 0.0 || InpMaxMinutes < 0 || InpFastEMA < 1 ||
       InpSlowEMA <= InpFastEMA || InpRSI < 2 || InpRSILevel <= 0.0 || InpRSILevel >= 50.0 || InpMaxSpreadPips <= 0.0 || InpMaxSpreadGold <= 0.0 ||
       InpMaxRiskPct <= 0.0 || InpDayLossPct <= 0.0 || InpDayLossRounds < 1 || InpMaxDropPct <= 0.0 ||
-      InpPauseAfterLoss < 0 || InpServerMinusNY > 14)
+      InpPauseAfterLoss < 0 || InpServerMinusNY > 14 || InpHours < HOURS_ANY || InpHours > HOURS_MINE ||
+      InpFromHour < 0 || InpFromHour > 23 || InpToHour < 0 || InpToHour > 23)
      {
       Alert("QuadBasket: one of the settings is not valid. Press Reset in the settings window.");
       return INIT_PARAMETERS_INCORRECT;

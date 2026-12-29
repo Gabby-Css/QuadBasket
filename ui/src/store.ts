@@ -1,6 +1,6 @@
 /** Everything the screens show: settings, the bot, live prices, and saving. */
 import { useEffect, useState } from 'preact/hooks';
-import { Bot, DEFAULTS, PAIRS, PAIR_IDS, freshState, type BotEvent, type BotState, type Candle, type Done, type PairId, type Settings } from './bot/engine';
+import { Bot, DEFAULTS, PAIRS, PAIR_IDS, freshState, type BotEvent, type BotState, type Candle, type Done, type PairId, type Settings, upgrade } from './bot/engine';
 import { nextWindow } from './bot/clock';
 import { Exness, serverAddress } from './exness/api';
 import { readKey } from './exness/sign';
@@ -16,7 +16,7 @@ export interface Prefs {
   background: boolean;
   startBalance: number;
 }
-interface Saved { v: 1; prefs: Prefs; settings: Settings; bot: BotState }
+interface Saved { v: 1; rules?: number; prefs: Prefs; settings: Settings; bot: BotState }
 export interface Away { from: number; done: Done[]; skipped?: boolean }
 
 const KEY = 'quadbasket.v1';
@@ -27,7 +27,7 @@ const PREFS: Prefs = { theme: 'auto', started: false, alerts: false, background:
 
 /** Limits keep a typo from turning into a strange bot. */
 export const LIMITS: Record<'lot' | 'target' | 'maxLoss' | 'maxMinutes' | 'rsiLevel' | 'riskPct' | 'dayLossPct' | 'dayLossRounds' | 'dropPct' | 'pauseAfterLoss', [number, number, number]> = {
-  lot: [0.01, 1, 0.01], target: [0.5, 50, 0.5], maxLoss: [2, 500, 1], maxMinutes: [30, 1440, 30], rsiLevel: [10, 45, 1],
+  lot: [0.01, 1, 0.01], target: [0.5, 50, 0.5], maxLoss: [4, 500, 1], maxMinutes: [0, 1440, 30], rsiLevel: [10, 45, 1],
   riskPct: [0.5, 10, 0.5], dayLossPct: [0.5, 20, 0.5], dayLossRounds: [1, 10, 1], dropPct: [2, 50, 1], pauseAfterLoss: [0, 720, 15],
 };
 const clamp = (k: keyof typeof LIMITS, v: unknown) => {
@@ -40,10 +40,15 @@ export function cleanSettings(x: Partial<Settings> | undefined): Settings {
   for (const k of Object.keys(LIMITS) as (keyof typeof LIMITS)[]) s[k] = clamp(k, s[k]);
   s.entry = s.entry === 'nonstop' ? 'nonstop' : 'smart';
   s.cash = s.cash === 'total' ? 'total' : 'each';
+  s.hours = s.hours === 'evening' || s.hours === 'own' ? s.hours : 'any';
+  for (const k of ['from', 'to'] as const) s[k] = Number.isInteger(s[k]) && s[k] >= 0 && s[k] < 24 ? s[k] : DEFAULTS[k];
   const pairs = Array.isArray(s.pairs) ? PAIR_IDS.filter((p) => s.pairs.includes(p)) : DEFAULTS.pairs;
   s.pairs = pairs.length ? pairs : [...DEFAULTS.pairs];
   return s;
 }
+
+/** saved settings carry this from 1.3 on */
+const RULES = 2;
 
 function read(): Saved {
   try {
@@ -52,7 +57,7 @@ function read(): Saved {
       const bot: BotState = { ...freshState(x.bot.balance), ...x.bot };
       if (!bot.pairs || typeof bot.pairs !== 'object') bot.pairs = {};
       if (!bot.pauseUntil || typeof bot.pauseUntil !== 'object') bot.pauseUntil = {};
-      return { v: 1, prefs: { ...PREFS, ...x.prefs }, settings: cleanSettings(x.settings), bot };
+      return { v: 1, prefs: { ...PREFS, ...x.prefs }, settings: cleanSettings(x.rules === RULES ? x.settings : upgrade(x.settings)), bot };
     }
   } catch { /* first start, or damaged data: begin again */ }
   return { v: 1, prefs: { ...PREFS }, settings: cleanSettings(undefined), bot: freshState(PREFS.startBalance) };
@@ -222,7 +227,7 @@ class Store {
   save() {
     this.dirty = false;
     if (this.gone) return;
-    const x: Saved = { v: 1, prefs: this.prefs, settings: this.settings, bot: this.state };
+    const x: Saved = { v: 1, rules: RULES, prefs: this.prefs, settings: this.settings, bot: this.state };
     try { localStorage.setItem(KEY, JSON.stringify(x)); this.full = false; } catch { if (!this.full) { this.full = true; this.say('This device is out of storage, so results are not being saved', 'loss'); } }
   }
 
@@ -363,8 +368,8 @@ class Store {
   /** Saves mobile data: with the app in the background and nothing to do, the price line is closed until the market window. */
   private power() {
     if (!this.prefs.started) return;
-    const w = nextWindow(this.now());
-    const soon = this.settings.entry === 'nonstop' || w.from - this.now() < 120;
+    const w = nextWindow(this.now(), this.settings);
+    const soon = w.from - this.now() < 120;
     const busy = this.active || this.replaying || PAIR_IDS.some((id) => this.state.pairs[id]?.round) || (this.on && !this.state.locked && soon) || (this.live.armed && !this.live.locked && soon);
     if (busy) this.feed.start(); else if (this.feed.status === 'live' && !this.catching) this.feed.stop();
   }
@@ -451,8 +456,8 @@ class Store {
     const real = this.live.rounds;
     const on = this.prefs.background && this.prefs.started && (watching || real.length > 0);
     const open = PAIR_IDS.filter((id) => this.state.pairs[id]?.round);
-    const w = nextWindow(this.now());
-    const awake = on && (open.length > 0 || real.length > 0 || (watching && (this.settings.entry === 'nonstop' || w.from - this.now() < 300)));
+    const w = nextWindow(this.now(), this.settings);
+    const awake = on && (open.length > 0 || real.length > 0 || (watching && w.from - this.now() < 300));
     const wakeAt = on && !awake ? Math.floor(w.from - this.clockGap) - 180 : 0;
     const rounds = [...real.map((r) => `${this.live.real ? 'REAL' : 'Demo'} ${r.pair} ${signed(this.live.profit[r.pair] ?? 0)}`), ...open.map((id) => `${id} ${signed(this.bot.roundNow(id))}`)];
     const text = !on ? '' : rounds.length ? rounds.join('  ') : awake ? 'Watching the market' : `Sleeping until ${clock(w.from)}`;

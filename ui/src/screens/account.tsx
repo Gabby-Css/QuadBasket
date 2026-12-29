@@ -11,7 +11,7 @@ import './account.css';
 type Ask = { kind: 'start'; id: string; symbol: string } | { kind: 'order'; key: string; command: Command };
 
 const REASONS: Record<string, string> = {
-  'cash out': 'Cashed out', 'max loss': 'Hit the max loss', 'time limit': 'Ran out of time', weekend: 'Closed for the weekend',
+  'cash out': 'Cashed out', 'max loss': 'Hit the stop loss', 'time limit': 'Ran out of time', weekend: 'Closed for the weekend',
   'closed by you': 'Closed by you', 'closed by hand': 'Closed by hand', 'one trade already closed': 'One trade had closed',
   'too many trades': 'Closed for safety', 'could not open all 4 trades': 'Not all 4 opened', 'leftover trades': 'Left-over trades',
 };
@@ -136,7 +136,7 @@ function RobotView({ r, many, ask }: { r: Robot; many: boolean; ask: (a: Ask) =>
           <div class="acc-baskets" aria-hidden="true"><Baskets fills={[fill, fill, fill, fill]} /></div>
           <div class="acc-net"><b class={`num huge ${tone(r.net)}`}>{money(r.net, r.currency, true)}</b><span>of {money(r.target, r.currency)} target</span></div>
           <progress value={Math.max(0, r.net)} max={r.target || 1} aria-label="Progress to the target" />
-          <p class="hint">{r.dir > 0 ? 'Buying' : 'Selling'}{r.since > 0 ? ` since ${clock(r.since)}` : ''} · {r.legs} of 4 trades open · max loss {money(r.maxLoss, r.currency)}. The baskets show the whole round.</p>
+          <p class="hint">{r.dir > 0 ? 'Buying' : 'Selling'}{r.since > 0 ? ` since ${clock(r.since)}` : ''} · {r.legs} of 4 trades open · round stop loss {money(r.maxLoss, r.currency)}. The baskets show the whole round.</p>
         </div>
       )}
       <dl class="stats">
