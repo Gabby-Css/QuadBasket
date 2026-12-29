@@ -16,7 +16,8 @@ export class ExnessError extends Error {
 export interface Account { account_id?: string | number; account_name?: string; account_type?: string; is_demo?: boolean; settings?: { currency?: string; leverage?: string; trade_mode?: string; account_status?: string } }
 export interface Condition { instrument: string; point_digits?: number; contract_size?: string | null; volume_min?: string | null; volume_max?: string | null; volume_step?: string | null; trade_mode?: string; exec_mode?: string }
 export interface Position { position_id: string | number; direction: 'buy' | 'sell'; instrument: string; volume: string; open_price?: string; state?: string; create_time: string; commission?: string; swap?: string; comment?: string }
-export interface Snapshot { positions?: Position[]; account_state: { balance: string; equity: string; used_margin?: string } }
+export interface Order { order_id: string | number; position_id?: string | number; order_type?: string; state?: string }
+export interface Snapshot { orders?: Order[]; positions?: Position[]; account_state: { balance: string; equity: string; used_margin?: string } }
 export interface Deal { deal_id: string | number; position_id?: string | number; type: string; direction?: 'buy' | 'sell'; instrument?: string; volume?: string; price?: string; create_time?: string; profit?: { amount?: string }; commission?: string }
 export interface Operation { status: 'pending' | 'confirmed' | 'rejected' | 'failed'; error_code?: number; error_message?: string }
 interface Side { close?: number }
@@ -57,7 +58,7 @@ export class Exness {
     private now: () => number,
   ) {}
 
-  private async send<T>(method: 'GET' | 'POST' | 'DELETE', base: string, path: string, body?: object): Promise<T> {
+  private async send<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', base: string, path: string, body?: object): Promise<T> {
     const text = body ? JSON.stringify(body) : '';
     const headers = signedHeaders(this.key, method, path, text, method === 'GET' ? '' : requestKey(), Math.round(this.now() * 1000));
     if (text) headers['Content-Type'] = 'application/json';
@@ -104,6 +105,14 @@ export class Exness {
 
   open(order: { instrument: string; side: 'buy' | 'sell'; volume: string; stop_loss_price: string; take_profit_price: string; comment: string; price?: string }) {
     return this.send<{ operation_id?: string | number }>('POST', this.base, `/v1/trading/accounts/${this.account}/positions`, order);
+  }
+  /** A position's stop loss lives at Exness as an "sltp" order of its own. This moves it; the take profit stays. */
+  moveStop(orderId: string | number, stop_loss_price: string) {
+    return this.send<{ operation_id?: string | number }>('PATCH', this.base, `/v1/trading/accounts/${this.account}/orders/${encodeURIComponent(String(orderId))}`, { stop_loss_price });
+  }
+  /** For a position whose snapshot shows no such order. */
+  addStop(position_id: string, stop_loss_price: string, take_profit_price: string) {
+    return this.send<{ operation_id?: string | number }>('POST', this.base, `/v1/trading/accounts/${this.account}/orders`, { position_id, type: 'sltp', stop_loss_price, take_profit_price, comment: 'QuadBasket' });
   }
   operation(id: string | number) { return this.get_<Operation>(`/v1/trading/accounts/${this.account}/operations/${encodeURIComponent(String(id))}`); }
   close(positionId: string) { return this.send<object>('DELETE', this.base, `/v1/trading/accounts/${this.account}/positions/${encodeURIComponent(positionId)}`); }

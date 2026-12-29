@@ -20,7 +20,7 @@ import javax.net.ssl.HttpsURLConnection
 object Broker {
     private val pool = Executors.newFixedThreadPool(3)
     private val hosts = Regex("^[a-z0-9.-]+\\.(exness\\.com|exness-api\\.com)$")
-    private val methods = setOf("GET", "POST", "DELETE")
+    private val methods = setOf("GET", "POST", "PATCH", "DELETE")
     private const val LIMIT = 4_000_000
     private const val ALIAS = "quadbasket.broker"
 

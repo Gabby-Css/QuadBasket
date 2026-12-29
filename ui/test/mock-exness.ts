@@ -26,6 +26,10 @@ export class MockExness {
   offlineAfter = 0;
   /** every request fails like this until it is cleared */
   fail: null | 'offline' | 'rate' | 'auth' = null;
+  /** false: the snapshot lists no stop orders, as if Exness kept them on the trade only */
+  listsStops = true;
+  /** true: every request to move a stop loss is turned down */
+  refuseStops = false;
   private used = new Map<string, string>();
   private ids = 1000;
   private now: () => number;
@@ -93,7 +97,8 @@ export class MockExness {
     }
     if (path.endsWith('/snapshot')) {
       const floating = this.positions.reduce((a, p) => a + this.gain(p, this.side(p.instrument, p.direction !== 'buy')), 0);
-      return reply(200, { positions: this.positions.map(({ stop_loss_price, take_profit_price, ...p }) => p), account_state: { balance: this.balance.toFixed(2), equity: (this.balance + floating).toFixed(2), used_margin: (this.positions.length * 2).toFixed(2) } });
+      const orders = this.listsStops ? this.positions.filter((p) => p.stop_loss_price != null).map((p) => ({ order_id: 'sl' + p.position_id, position_id: p.position_id, order_type: 'sltp', state: 'placed' })) : [];
+      return reply(200, { orders, positions: this.positions.map(({ stop_loss_price, take_profit_price, ...p }) => p), account_state: { balance: this.balance.toFixed(2), equity: (this.balance + floating).toFixed(2), used_margin: (this.positions.length * 2).toFixed(2) } });
     }
     if (path.endsWith('/candles')) {
       const n = u.searchParams.get('instrument')!;
@@ -113,6 +118,15 @@ export class MockExness {
       if (this.orders.length === this.offlineAfter) this.fail = 'offline';
       if (this.orders.length === this.loseReplyOf || this.orders.length === this.offlineAfter) throw new Error('the line dropped');
       return reply(200, { operation_id: op });
+    }
+    if ((method === 'PATCH' && (m = path.match(/\/orders\/sl([^/]+)$/))) || (method === 'POST' && path.endsWith('/orders'))) {
+      const order = JSON.parse(body);
+      const p = this.positions.find((x) => x.position_id === (m ? m[1] : order.position_id));
+      if (!p) return no(400, 3013, 'ALREADY_CLOSED');
+      if (this.refuseStops) return no(400, 5005, 'INVALID_STOPS');
+      p.stop_loss_price = Number(order.stop_loss_price);
+      if (order.take_profit_price) p.take_profit_price = Number(order.take_profit_price);
+      return reply(200, { operation_id: String(++this.ids) });
     }
     if (path.includes('/operations/')) return reply(200, { status: 'confirmed' });
     if (method === 'DELETE' && (m = path.match(/\/positions\/([^/]+)$/))) {

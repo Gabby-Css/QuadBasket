@@ -29,7 +29,7 @@ enum Broker {
         }
         let method = message["method"] as? String ?? ""
         guard let url = URL(string: message["url"] as? String ?? ""), allowed(url),
-              ["GET", "POST", "DELETE"].contains(method) else {
+              ["GET", "POST", "PATCH", "DELETE"].contains(method) else {
             answer(["error": "refused"])
             return
         }

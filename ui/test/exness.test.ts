@@ -486,3 +486,56 @@ describe('a round on the account', () => {
     expect(r.trader.saved.books).toMatchObject({ balance: 1004, best: 1004 });
   });
 });
+
+describe('keeping the profit at Exness', () => {
+  const NEW = { maxLoss: 40, maxMinutes: 0, riskPct: 5, dayLossPct: 8, target: 4, lockAt: 1, lockTo: 0.5, stopAfterWins: 2 };
+  const up = async (prep: (m: MockExness) => void = () => {}) => {
+    const r = await running(NEW, prep);
+    expect(r.m.positions).toHaveLength(4);
+    const entry = Number(r.m.positions[0].open_price);
+    r.m.move('EURUSDm', entry + 0.0016); // about $1.50 up on each
+    await r.step();
+    return { ...r, entry };
+  };
+  const sent = (r: { m: MockExness }, method: string) => r.m.requests.filter((q) => q.method === method && q.path.includes('/orders'));
+
+  test('moves each stop loss to +$0.50, so Exness keeps it with the app closed', async () => {
+    const r = await up();
+    expect(sent(r, 'PATCH')).toHaveLength(4);
+    for (const p of r.m.positions) expect(p.stop_loss_price).toBeCloseTo(r.entry + 0.0005, 5);
+    r.m.move('EURUSDm', r.entry - 0.005);
+    expect(r.m.positions).toHaveLength(0);
+    await r.step();
+    expect(r.trader.history).toMatchObject([{ reason: 'profit kept', result: 2 }]);
+    await r.step();
+    expect(sent(r, 'PATCH')).toHaveLength(4); // asked once each, never again
+  });
+  test('adds the stop order when the account lists none', async () => {
+    const r = await up((m) => { m.listsStops = false; });
+    expect(sent(r, 'POST')).toHaveLength(4);
+    for (const p of r.m.positions) expect(p.stop_loss_price).toBeCloseTo(r.entry + 0.0005, 5);
+    expect(r.m.positions[0].take_profit_price).toBeGreaterThan(r.entry + 0.0039);
+  });
+  test('when Exness will not move it, the app closes the trades itself', async () => {
+    const r = await up((m) => { m.refuseStops = true; });
+    r.m.mid.EURUSDm = r.entry; // below +$0.50, far from the old stop
+    await r.step(10);
+    await r.step(10);
+    expect(r.m.positions).toHaveLength(0);
+  });
+  test('switches real-account trading off after a winning round, and on again when asked', async () => {
+    const r = await running(NEW);
+    r.m.move('EURUSDm', Number(r.m.positions[0].open_price) + 0.006);
+    await r.step();
+    expect(r.trader.history).toMatchObject([{ reason: 'cash out', result: 16 }]);
+    expect(r.trader.saved.auto).toBe(false);
+    expect(r.told).toContain('Real trading switched off');
+    const before = r.m.orders.length;
+    r.signal.bar += 300;
+    await r.step(300);
+    expect(r.m.orders.length).toBe(before);
+    r.trader.setAuto(true);
+    expect(r.trader.saved.books!.wins).toBe(0);
+    expect(r.trader.saved.books!.paused).toBe(false);
+  });
+});

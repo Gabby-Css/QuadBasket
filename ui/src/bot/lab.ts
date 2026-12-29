@@ -30,7 +30,7 @@ export const forget = () => kept.clear();
 export async function replay(feed: Prices, settings: Settings, balance: number, days: number, step: (p: number, note: string) => void, alive: () => boolean, now = Date.now() / 1000): Promise<LabResult | null> {
   const to = Math.floor(now / BAR) * BAR;
   const from = to - days * DAY;
-  const bot = new Bot({ ...settings }, freshState(balance, from));
+  const bot = new Bot({ ...settings, stopAfterWins: 0 }, freshState(balance, from));
   const smart = settings.entry === 'smart';
   const n = settings.pairs.length;
   let low = balance;

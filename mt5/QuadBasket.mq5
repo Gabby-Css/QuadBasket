@@ -22,8 +22,8 @@
 
 enum ENUM_CASHOUT
   {
-   CASH_EACH  = 0,   // $1 on EACH trade (tested best)
-   CASH_TOTAL = 1    // $1 on all 4 trades TOGETHER
+   CASH_EACH  = 0,   // target on EACH trade (tested best)
+   CASH_TOTAL = 1    // target on all 4 trades TOGETHER
   };
 
 enum ENUM_ENTRY
@@ -50,9 +50,12 @@ enum ENUM_STATE
 input group "1. The round"
 input double          InpLot            = 0.01;        // Lot size of each trade
 input ENUM_CASHOUT    InpCashMode       = CASH_EACH;   // Cash out when profit reaches the target on
-input double          InpTarget         = 1.00;        // Profit target (account money)
+input double          InpTarget         = 4.00;        // Profit target (account money)
 input double          InpStopLoss       = 10.00;       // Stop loss of EACH trade (account money)
 input int             InpMaxMinutes     = 0;           // Close a round after this many minutes (0 = never)
+input double          InpLockAt         = 1.00;        // Each trade: once this far up, move the stop into profit (0 = never)
+input double          InpLockTo         = 0.50;        // Each trade: the profit the moved stop keeps
+input int             InpStopAfterWins  = 2;           // Switch off after this many winning trades (0 = never; use 0 to back-test)
 
 input group "2. Trading hours (only for opening new rounds)"
 input ENUM_HOURS      InpHours          = HOURS_ANY;   // When may the robot open rounds?
@@ -112,6 +115,9 @@ int        g_dayLosses = 0;
 long       g_day = 0;
 datetime   g_pauseUntil = 0;
 bool       g_locked = false, g_paused = false;
+bool       g_kept[SLOTS];          // this trade has been far enough up: it must not end below the kept profit
+int        g_winTrades = 0;        // winning trades since the robot was last switched on
+bool       g_autoStop = false;     // it switched itself off after winning
 
 datetime   g_doneBar = 0;         // signal candle already handled
 ulong      g_nextTry = 0;         // earliest time for the next close attempt (ms)
@@ -318,6 +324,10 @@ void Save()
    Put("pause", (double)g_pauseUntil);
    Put("locked", g_locked ? 1.0 : 0.0);
    Put("paused", g_paused ? 1.0 : 0.0);
+   for(int i = 0; i < SLOTS; i++)
+      Put("kept" + IntegerToString(i), g_kept[i] ? 1.0 : 0.0);
+   Put("winTr", g_winTrades);
+   Put("autoStop", g_autoStop ? 1.0 : 0.0);
    GlobalVariablesFlush();
   }
 
@@ -329,6 +339,7 @@ void Load()
    for(int i = 0; i < SLOTS; i++)
      {
       g_id[i] = (ulong)Get("id" + IntegerToString(i), 0.0);
+      g_kept[i] = Get("kept" + IntegerToString(i), 0.0) > 0.5;
       g_comm[i] = 0.0;
       g_commKnown[i] = false;
      }
@@ -343,6 +354,8 @@ void Load()
    g_pauseUntil = (datetime)(long)Get("pause", 0.0);
    g_locked     = Get("locked", 0.0) > 0.5;
    g_paused     = Get("paused", 0.0) > 0.5;
+   g_winTrades  = (int)Get("winTr", 0.0);
+   g_autoStop   = Get("autoStop", 0.0) > 0.5;
   }
 
 void NewDayCheck()
@@ -386,6 +399,7 @@ void ForgetLegs()
       g_id[i] = 0;
       g_comm[i] = 0.0;
       g_commKnown[i] = false;
+      g_kept[i] = false;
      }
   }
 
@@ -415,6 +429,7 @@ void TrackLegs()
          g_id[i] = id;
          g_comm[i] = 0.0;
          g_commKnown[i] = false;
+         g_kept[i] = false;
          g_dir = PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY ? 1 : -1;
          datetime opened = (datetime)PositionGetInteger(POSITION_TIME);
          if(g_start == 0 || opened < g_start)
@@ -560,6 +575,9 @@ void SyncStops()
         }
       double tp = ToTick(open + g_dir * (win - cost) / per, g_dir);
       double sl = ToTick(open - g_dir * (lose + cost) / per, g_dir);
+      int leg = LegIndex((ulong)PositionGetInteger(POSITION_IDENTIFIER));
+      if(InpCashMode == CASH_EACH && InpLockAt > 0.0 && leg >= 0 && g_kept[leg])
+         sl = ToTick(open + g_dir * (InpLockTo - cost) / per, g_dir);   // in profit now
 
       double oldTP = PositionGetDouble(POSITION_TP);
       double oldSL = PositionGetDouble(POSITION_SL);
@@ -631,6 +649,8 @@ void FinishRound()
    double sum = 0.0;
    int reason = -1;
    bool complete = true;
+   int winners = 0;
+   bool kept = false;
    for(int i = 0; i < SLOTS; i++)
      {
       if(g_id[i] == 0)
@@ -640,6 +660,10 @@ void FinishRound()
       if(!ReadHistory(g_id[i], pl, cost, r))
          complete = false;
       sum += pl;
+      if(pl > 0.0)
+         winners++;
+      if(g_kept[i])
+         kept = true;
       if(r >= 0)
          reason = r;
      }
@@ -658,6 +682,8 @@ void FinishRound()
    g_waitHistory = 0;
 
    string why = ReasonText(reason);
+   if(g_reason == "" && kept && sum > 0.0 && sum < RoundTarget() * 0.8)
+      why = "profit kept";
    NewDayCheck();
    g_rounds++;
    if(sum > 0.0)
@@ -673,13 +699,28 @@ void FinishRound()
    if(g_peak - g_total >= g_base * InpMaxDropPct / 100.0)
       g_locked = true;
 
+   bool stopping = false;
+   if(InpStopAfterWins > 0 && !g_paused)
+     {
+      g_winTrades += winners;
+      if(g_winTrades >= InpStopAfterWins)
+        {
+         stopping = true;
+         g_paused = true;
+         g_autoStop = true;
+         g_winTrades = 0;
+        }
+     }
+
    string line = StringFormat("Round %d %s: %s (%s). Total %s, %d of %d won", g_rounds, g_dir > 0 ? "BUY" : "SELL",
                               Money(sum), why, Money(g_total), g_wins, g_rounds);
    Print("QuadBasket: " + line);
    if(g_locked)
       Print("QuadBasket: LOCKED, total loss limit reached");
    if(InpPhoneAlerts && !(bool)MQLInfoInteger(MQL_TESTER))
-      SendNotification(_Symbol + " " + line + (g_locked ? ". BOT LOCKED" : ""));
+      SendNotification(_Symbol + " " + line + (g_locked ? ". BOT LOCKED" : stopping ? ". Bot switched off" : ""));
+   if(stopping)
+      Print("QuadBasket: switched off after winning trades. Press Resume for more");
    LogRound(sum, why);
    LogForApp(sum, why);
 
@@ -860,7 +901,7 @@ string Blocked()
    if(g_locked)
       return "LOCKED: total loss limit hit. Press Unlock";
    if(g_paused)
-      return "Paused by you";
+      return g_autoStop ? "Off after winning. Press Resume" : "Paused by you";
    if(!InTester())
      {
       if(!(bool)TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) || !(bool)MQLInfoInteger(MQL_TRADE_ALLOWED))
@@ -1123,8 +1164,19 @@ void CashOutEach()
      {
       if(!PositionSelectByTicket(g_live[k]))
          continue;
-      double net = SelectedNet(LegIndex((ulong)PositionGetInteger(POSITION_IDENTIFIER)));
-      if(net < InpTarget && net > -InpStopLoss - 0.005)
+      int leg = LegIndex((ulong)PositionGetInteger(POSITION_IDENTIFIER));
+      double net = SelectedNet(leg);
+      bool fallen = false;                  // back at the kept profit and the broker's stop has not closed it
+      if(InpLockAt > 0.0 && leg >= 0)
+        {
+         fallen = g_kept[leg] && net <= InpLockTo + 1e-9;
+         if(!g_kept[leg] && net >= InpLockAt - 1e-9)
+           {
+            g_kept[leg] = true;
+            Save();
+           }
+        }
+      if(!fallen && net < InpTarget && net > -InpStopLoss - 0.005)
          continue;
       if(!g_trade.PositionClose(g_live[k]) || g_trade.ResultRetcode() != TRADE_RETCODE_DONE)
          g_nextTry = GetTickCount64() + 1000;
@@ -1216,6 +1268,14 @@ void WriteStatus()
   }
 
 //--- one line: <unix time> <pause|resume|close>
+void SwitchOff(const bool off)
+  {
+   g_paused = off;
+   g_autoStop = false;
+   if(!off)
+      g_winTrades = 0;
+  }
+
 void ReadCommand()
   {
    if(!BridgeOn() || !g_ready || g_file == "" || !BridgeOwner())
@@ -1239,10 +1299,10 @@ void ReadCommand()
    string what = part[1];
    StringTrimRight(what);
    if(what == "pause")
-      g_paused = true;
+      SwitchOff(true);
    else
       if(what == "resume")
-         g_paused = false;
+         SwitchOff(false);
       else
          if(what == "close")
            {
@@ -1360,7 +1420,8 @@ void DrawPanel()
    Text("a", 26, 134, StringFormat("Trades open %d of %d      Spread %.1f pips", ArraySize(g_live), LEGS, SpreadPips()), dim, 9);
    Text("b", 26, 154, StringFormat("Rounds %d      Won %d      Lost %d", g_rounds, g_wins, g_rounds - g_wins), dim, 9);
    Text("c", 26, 174, "Today " + Money(g_dayPL) + "      Total " + Money(g_total), g_total < 0.0 ? red : green, 9);
-   Text("d", 26, 194, "New York time " + TimeToString(NYTime(), TIME_MINUTES), dim, 9);
+   string keep = InpCashMode == CASH_EACH && InpLockAt > 0.0 ? "      Keep " + Money(InpLockTo) + " after " + Money(InpLockAt) : "";
+   Text("d", 26, 194, (keep == "" ? "New York time " : "New York ") + TimeToString(NYTime(), TIME_MINUTES) + keep, dim, 9);
    string hours = "Trading hours: " + HoursText();
    if(InpHours == HOURS_MINE)
       hours += " (now " + TimeToString(GMTTime(), TIME_MINUTES) + (InpFromHour == InpToHour ? " GMT)" : ")");
@@ -1426,6 +1487,7 @@ int OnInit()
   {
    ArrayResize(g_live, 0);
    if(InpLot <= 0.0 || InpTarget <= 0.0 || InpStopLoss <= 0.0 || InpMaxMinutes < 0 || InpFastEMA < 1 ||
+      InpLockAt < 0.0 || InpLockTo < 0.0 || (InpLockAt > 0.0 && InpLockTo >= InpLockAt) || InpStopAfterWins < 0 ||
       InpSlowEMA <= InpFastEMA || InpRSI < 2 || InpRSILevel <= 0.0 || InpRSILevel >= 50.0 || InpMaxSpreadPips <= 0.0 || InpMaxSpreadGold <= 0.0 ||
       InpMaxRiskPct <= 0.0 || InpDayLossPct <= 0.0 || InpDayLossRounds < 1 || InpMaxDropPct <= 0.0 ||
       InpPauseAfterLoss < 0 || InpServerMinusNY > 14 || InpHours < HOURS_ANY || InpHours > HOURS_MINE ||
@@ -1500,7 +1562,7 @@ void OnChartEvent(const int id, const long &lparam, const double &dparam, const 
       return;
    if(sparam == PNL + "pause")
      {
-      g_paused = !g_paused;
+      SwitchOff(!g_paused);
       Save();
      }
    else

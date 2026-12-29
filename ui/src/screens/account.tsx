@@ -11,7 +11,7 @@ import './account.css';
 type Ask = { kind: 'start'; id: string; symbol: string } | { kind: 'order'; key: string; command: Command };
 
 const REASONS: Record<string, string> = {
-  'cash out': 'Cashed out', 'max loss': 'Hit the stop loss', 'time limit': 'Ran out of time', weekend: 'Closed for the weekend',
+  'cash out': 'Cashed out', 'profit kept': 'Kept the profit', 'max loss': 'Hit the stop loss', 'time limit': 'Ran out of time', weekend: 'Closed for the weekend',
   'closed by you': 'Closed by you', 'closed by hand': 'Closed by hand', 'one trade already closed': 'One trade had closed',
   'too many trades': 'Closed for safety', 'could not open all 4 trades': 'Not all 4 opened', 'leftover trades': 'Left-over trades',
 };

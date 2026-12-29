@@ -40,7 +40,7 @@ adb forward tcp:9222 "localabstract:webview_devtools_remote_$pid"
 page "document.querySelector('#app')?.getAttribute('data-ready') === '1'" 60 || fail "the page did not start"
 page "window.QB_SHELL?.platform === 'android' && document.title.includes('QuadBasket') && document.title" || fail "bridge or title"
 # A broker account: the app reaches Exness, nothing else, and keeps the key safe.
-page "$(cat scripts/broker-check.js).then((r) => (console.log(r), r === 'exness:401:true other-site-refused:true secret:true:true:true' && r))" 60 || fail "broker bridge"
+page "$(cat scripts/broker-check.js).then((r) => (console.log(r), r === 'exness:401:true patch:true other-site-refused:true secret:true:true:true' && r))" 60 || fail "broker bridge"
 
 # The page reports its own background choice shortly after it starts, so wait for that first.
 sleep 15

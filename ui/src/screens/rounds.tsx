@@ -6,7 +6,7 @@ import { useStore } from '../store';
 import { Card, MoneyChart } from '../ui/bits';
 import { Icon } from '../ui/icons';
 
-export const WHY: Record<Done['reason'], string> = { 'cash out': 'Cashed out', 'max loss': 'Hit the stop loss', 'time limit': 'Ran out of time', weekend: 'Closed for the weekend', 'closed by you': 'Closed by you', 'could not open all 4 trades': 'Not all 4 opened', 'result not confirmed': 'Result not confirmed by Exness', 'one trade already closed': 'One trade had closed' };
+export const WHY: Record<Done['reason'], string> = { 'cash out': 'Cashed out', 'profit kept': 'Kept the profit', 'max loss': 'Hit the stop loss', 'time limit': 'Ran out of time', weekend: 'Closed for the weekend', 'closed by you': 'Closed by you', 'could not open all 4 trades': 'Not all 4 opened', 'result not confirmed': 'Result not confirmed by Exness', 'one trade already closed': 'One trade had closed' };
 
 export function RoundList({ done, show, max = 40 }: { done: Done[]; show?: (d: Done) => void; max?: number }) {
   const [n, setN] = useState(max);

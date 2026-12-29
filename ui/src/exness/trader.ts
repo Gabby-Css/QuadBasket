@@ -18,6 +18,12 @@ export interface LiveLeg {
   closed?: boolean;
   /** when the last request to close it went out */
   asked?: number;
+  /** it has been far enough up: it must not end below the kept profit */
+  locked?: boolean;
+  /** Exness has confirmed the new stop loss */
+  moved?: boolean;
+  /** failed requests to move it */
+  tries?: number;
 }
 /** What is remembered of an account after disconnecting, so limits and open rounds are not forgotten. */
 export interface Kept { books: BotState | null; rounds: LiveSaved['rounds'] }
@@ -31,6 +37,8 @@ export interface LiveRound {
   target: number;
   maxLoss: number;
   maxMinutes: number;
+  lockAt?: number;
+  lockTo?: number;
   units: number;
   /** trades that were already on this market, which are never ours */
   before: string[];
@@ -173,6 +181,12 @@ export class Trader {
         this.bot = new Bot(this.hooks.settings(), s.books);
         this.bot.onEvent = (e) => {
           if (e.type === 'close') this.hooks.tell(e.done.result > 0 ? `Cashed out on Exness` : 'Round closed on Exness', `${e.done.pair}: ${e.done.result >= 0 ? '+' : '−'}$${Math.abs(e.done.result).toFixed(2)} (${e.done.reason})`, e.done.result > 0 ? 'win' : 'loss');
+          // for the broker account "off" is the live switch, not the books
+          if (e.type === 'stopped') {
+            this.saved.auto = false;
+            s.books!.paused = false;
+            this.hooks.tell('Real trading switched off', `${e.wins} winning trades. Switch it on when you want more.`, 'win');
+          }
           if (e.type === 'lock') this.hooks.tell('Real trading locked itself', 'The total loss limit was reached on your broker account.', 'loss');
         };
         this.status = 'on';
@@ -212,6 +226,7 @@ export class Trader {
   setAuto(on: boolean) {
     this.saved.auto = on;
     this.passed = {};
+    if (on && this.saved.books) this.saved.books.wins = 0;
     // a signal that was already there when the switch went on does not count
     if (on) for (const id of PAIR_IDS) { const sig = this.hooks.signal(id); if (sig) this.saved.seen[id] = sig.bar; }
     this.persist();
@@ -378,17 +393,27 @@ export class Trader {
       else if (r.maxMinutes > 0 && now - r.opened >= r.maxMinutes * 60) { r.status = 'closing'; r.reason = 'time limit'; }
       else if ((ny.dow === 5 && (ny.minute >= 1005 || gmt(now) >= FRIDAY_OUT)) || ny.dow === 6) { r.status = 'closing'; r.reason = 'weekend'; }
     }
+    let drop: LiveLeg[] = [];
     if (open.length) {
       try {
         const q = await this.api!.quote(r.instrument);
         const out = r.dir > 0 ? q.bid : q.ask;
-        const net = open.reduce((a, l) => {
+        const gain = (l: LiveLeg) => {
           const p = here.get(l.id)!;
           // part of a trade may have been closed by hand
           const share = (Number(p.volume) || r.lot) / r.lot;
-          return a + (out - l.open) * r.dir * this.per(r, out) * share - Math.abs(Number(p.commission) || 0) + (Number(p.swap) || 0);
-        }, 0);
+          return (out - l.open) * r.dir * this.per(r, out) * share - Math.abs(Number(p.commission) || 0) + (Number(p.swap) || 0);
+        };
+        const net = open.reduce((a, l) => a + gain(l), 0);
         this.profit[r.pair] = round2(net);
+        if (r.status === 'open' && r.lockAt) {
+          for (const l of open) {
+            const now_ = gain(l);
+            // fallen back to the kept profit and Exness has not closed it: close it from here
+            if (l.locked && now_ <= (r.lockTo ?? 0) + 1e-9) drop.push(l);
+            else if (now_ >= r.lockAt - 1e-9) l.locked = true;
+          }
+        }
         if (r.status === 'open' && r.cash === 'total') {
           if (net >= r.target) { r.status = 'closing'; r.reason = 'cash out'; }
           else if (net <= -r.maxLoss) { r.status = 'closing'; r.reason = 'max loss'; }
@@ -400,22 +425,62 @@ export class Trader {
     }
     this.persist();
     if (r.status === 'closing' && open.length) await this.closeLegs(r);
+    else if (r.status === 'open') {
+      for (const l of drop) await this.closeLeg(l);
+      for (const l of open) if (l.locked && !l.moved && !drop.includes(l)) await this.moveStop(r, l, snap);
+      this.persist();
+    }
     // a late order can still turn into a trade: give it its time before counting the round
     if (r.legs.every((l) => l.closed) && (r.legs.length >= r.sent || now - r.opened >= WINDOW)) await this.finish(r);
+  }
+
+  private async closeLeg(l: LiveLeg) {
+    if (l.closed || this.hooks.now() - (l.asked ?? 0) < 8) return;
+    l.asked = this.hooks.now();
+    try { await this.api!.close(l.id); } catch (e) {
+      if (e instanceof ExnessError && e.code === 3013) l.closed = true;
+      else { l.asked = 0; throw e; }
+    }
   }
 
   private async closeLegs(r: LiveRound) {
     let failed: unknown = null;
     for (const l of r.legs) {
-      if (l.closed || this.hooks.now() - (l.asked ?? 0) < 8) continue;
-      l.asked = this.hooks.now();
-      try { await this.api!.close(l.id); } catch (e) {
-        if (e instanceof ExnessError && e.code === 3013) l.closed = true;
-        else { l.asked = 0; failed = e; }
-      }
+      try { await this.closeLeg(l); } catch (e) { failed = e; }
     }
     this.persist();
     if (failed) throw failed;
+  }
+
+  /** A price on the market's own steps, rounded towards profit: upwards when buying, downwards when selling. */
+  private tick(x: number, dir: 1 | -1, digits: number) {
+    const scale = 10 ** digits;
+    return ((dir > 0 ? Math.ceil(x * scale - 1e-6) : Math.floor(x * scale + 1e-6)) / scale).toFixed(digits);
+  }
+
+  /**
+   * Moves the stop loss of a trade into profit, at Exness, so that it holds with the app closed.
+   * If Exness will not take it, the app still closes the trade itself while it is running.
+   */
+  private async moveStop(r: LiveRound, l: LiveLeg, snap: Snapshot) {
+    if ((l.tries ?? 0) >= 3) return;
+    const api = this.api!;
+    try {
+      let cond = this.conditions.get(r.instrument);
+      if (!cond) this.conditions.set(r.instrument, (cond = await api.condition(r.instrument)));
+      const digits = cond.point_digits ?? PAIRS[r.pair].digits;
+      const per = this.per(r, l.open);
+      const stop = this.tick(l.open + (r.dir * (r.lockTo ?? 0)) / per, r.dir, digits);
+      const order = snap.orders?.find((o) => String(o.position_id) === l.id && o.order_type === 'sltp' && o.state !== 'cancelled' && o.state !== 'rejected' && o.state !== 'filled');
+      const ack = order ? await api.moveStop(order.order_id, stop)
+        : await api.addStop(l.id, stop, this.tick(l.open + (r.dir * r.target) / LEGS / per, r.dir, digits));
+      if (ack.operation_id != null) await this.settled(ack.operation_id);
+      l.moved = true;
+    } catch (e) {
+      if (e instanceof ExnessError && e.tooFast) throw e;
+      l.tries = (l.tries ?? 0) + 1;
+      if (l.tries === 3) this.hooks.tell('Stop loss not moved at Exness', `${r.pair}: keep the app open, it will close the trade itself if the profit falls back.`, 'loss');
+    }
   }
 
   /** Adds up what Exness says the trades made and puts the round in the books. */
@@ -430,12 +495,15 @@ export class Trader {
     this.adoptFromHistory(r, deals);
     let total = 0;
     let missing = 0;
+    let wins = 0;
     for (const l of r.legs) {
       const mine = deals.filter((d) => String(d.position_id) === l.id);
       const closed = mine.reduce((a, d) => a + (d.type === 'close' ? Number(d.volume ?? r.lot) : 0), 0);
       const lost = closed < r.lot - 1e-9;
       if (lost) missing++;
-      for (const d of mine) total += (Number(d.profit?.amount) || 0) - Math.abs(Number(d.commission) || 0);
+      const made = mine.reduce((a, d) => a + (Number(d.profit?.amount) || 0) - Math.abs(Number(d.commission) || 0), 0);
+      total += made;
+      if (!lost && made > 0) wins++;
       // if it has to be counted without a result, count the whole stop loss
       if (lost) total -= r.maxLoss / LEGS;
     }
@@ -451,7 +519,8 @@ export class Trader {
       const real = this.account!.balance;
       // an assumed loss counts against the limits, but must not invent a higher balance than there ever was
       this.bot.follow(missing ? real : round2(real - result), now);
-      const done = this.bot.book(r, result, missing ? 'result not confirmed' : r.reason ?? (result > 0 ? 'cash out' : 'max loss'), Math.floor(now));
+      const kept = r.legs.some((l) => l.locked) && result < r.target * 0.8;
+      const done = this.bot.book(r, result, missing ? 'result not confirmed' : r.reason ?? (result > 0 ? (kept ? 'profit kept' : 'cash out') : 'max loss'), Math.floor(now), wins);
       if (missing) done.balance = this.bot.state.balance = real;
       if (missing) this.hooks.tell('Check this result', `Exness did not report every trade of the ${r.pair} round, so it is counted as a loss. Look at your history in Exness.`, 'loss');
     }
@@ -518,9 +587,8 @@ export class Trader {
     if (stop < 3 * spread) return this.pass(pair, 'Max loss is too small for this trade size');
 
     const dir = sig.dir;
-    const scale = 10 ** (cond.point_digits ?? info.digits);
     // rounded so that a stop never loses more and a target never earns less than asked
-    const tick = (x: number) => ((dir > 0 ? Math.ceil(x * scale - 1e-6) : Math.floor(x * scale + 1e-6)) / scale).toFixed(cond!.point_digits ?? info.digits);
+    const tick = (x: number) => this.tick(x, dir, cond!.point_digits ?? info.digits);
     const entry = dir > 0 ? ask : bid;
     const order = {
       instrument: name, side: (dir > 0 ? 'buy' : 'sell') as 'buy' | 'sell', volume: s.lot.toFixed(2), stop_loss_price: tick(entry - dir * stop), take_profit_price: tick(entry + dir * gain), comment: COMMENT,
@@ -530,7 +598,7 @@ export class Trader {
     // the switch may have been turned off while the price was coming
     if (!this.armed) return;
 
-    const r: LiveRound = { pair, instrument: name, dir, opened: Math.floor(this.hooks.now()), lot: s.lot, cash: s.cash, target: roundTarget, maxLoss: s.maxLoss, maxMinutes: s.maxMinutes, units, before, sent: 0, sentAt: [], legs: [], status: 'opening' };
+    const r: LiveRound = { pair, instrument: name, dir, opened: Math.floor(this.hooks.now()), lot: s.lot, cash: s.cash, target: roundTarget, maxLoss: s.maxLoss, maxMinutes: s.maxMinutes, lockAt: s.cash === 'each' ? s.lockAt : 0, lockTo: s.lockTo, units, before, sent: 0, sentAt: [], legs: [], status: 'opening' };
     this.saved.rounds[pair] = r;
     let failed: unknown = null;
     for (let i = 0; i < LEGS && !failed; i++) {

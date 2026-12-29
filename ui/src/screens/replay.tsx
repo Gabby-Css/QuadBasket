@@ -38,7 +38,7 @@ export function Replay() {
       <Card>
         <p class="lead">Let the bot trade real past prices, right now. Your own practice balance does not change.</p>
         <Pick label="Days to replay" value={days} set={setDays} options={smart ? [[7, '7'], [30, '30'], [60, '60'], [180, '180']] : [[7, '7'], [30, '30'], [60, '60']]} />
-        <p class="hint">Uses your settings: {mode}.{` Downloads about ${Math.max(1, Math.round((days + 7) * n * (smart ? 0.021 : 0.1)))} MB.`}</p>
+        <p class="hint">Uses your settings: {mode}.{s.settings.stopAfterWins ? ' The replay does not switch off after winning.' : ''}{` Downloads about ${Math.max(1, Math.round((days + 7) * n * (smart ? 0.021 : 0.1)))} MB.`}</p>
         {long && <p class="hint">The first time takes about {Math.ceil(n * 2.2)} minutes, because the price server hands out old prices slowly. Keep the app open. After that it is quick.</p>}
         {busy ? <div class="busy" role="status"><progress max={1} value={busy.p} aria-label="Replay progress" /><span>{busy.note} <b class="num">{Math.round(busy.p * 100)}%</b></span></div>
           : <button type="button" class="main wide" disabled={s.feed.status !== 'live'} onClick={() => void run()}>{s.feed.status === 'live' ? 'Replay' : 'Waiting for a connection'}</button>}
@@ -58,7 +58,7 @@ export function Replay() {
         </Card>
       )}
       <Card title="The long test">
-        <p class="lead">More than 15 years, 3 markets, smallest trade size, $1 take profit and $10 stop loss on each trade, spread and estimated overnight fees taken off.</p>
+        <p class="lead">More than 15 years, 3 markets, smallest trade size, $4 take profit and $10 stop loss on each trade, stop moved to +$0.50 once a trade is $1 up, spread and estimated overnight fees taken off. The bot never switched itself off in this test.</p>
         <MoneyChart plus lines={[{ name: 'Evening hours', kind: 'main', values: R.evening.line }, { name: 'Any time', kind: 'soft', values: R.any.line }]} labels={R.years.map(String)} summary={`Profit added up from 2005 to 2020. The evening hours end at ${signed(R.evening.net)}. Any time ends at ${signed(R.any.net)}.`} />
         <table><caption>What happened after that, on EURUSD, May 2020 to 2025</caption><thead><tr><th>Trading hours</th><th>Rounds</th><th>Won</th><th>Result</th></tr></thead>
           <tbody><tr><td>Evening</td><td class="num">{R.recent.evening.rounds}</td><td class="num">{R.recent.evening.won}%</td><td class="num">{signed(R.recent.evening.net)}</td></tr><tr><td>Any time</td><td class="num">{R.recent.any.rounds}</td><td class="num">{R.recent.any.won}%</td><td class="num">{signed(R.recent.any.net)}</td></tr></tbody></table>

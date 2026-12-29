@@ -74,9 +74,9 @@ export function Home() {
         ) : (
           <div class="sum idle">
             <div>
-              <h2>{!s.on ? 'The bot is off' : s.state.locked || small ? 'The bot is not trading' : !w.open ? 'Waiting for the trading hours' : smart ? 'Watching for a dip' : 'Waiting for the next price'}</h2>
-              <p>{!s.on ? 'Switch it on to let it open rounds.' : !w.open ? `Rounds can open again at ${clock(w.from)}, in ${span(w.from - now)}.` : s.settings.hours === 'any' ? 'It may open a round at any time. It waits for a good moment.' : `It may open a round until ${clock(w.to)}.`}</p>
-              <p class="hint">Each trade: take profit {cash(s.settings.cash === 'each' ? s.settings.target : s.settings.target / 4)}, stop loss {cash(s.settings.maxLoss / 4)}</p>
+              <h2>{!s.on ? (s.state.stopped ? 'Switched off after winning' : 'The bot is off') : s.state.locked || small ? 'The bot is not trading' : !w.open ? 'Waiting for the trading hours' : smart ? 'Watching for a dip' : 'Waiting for the next price'}</h2>
+              <p>{!s.on ? (s.state.stopped ? `${s.state.stopped} winning trades. Switch it on when you want more.` : 'Switch it on to let it open rounds.') : !w.open ? `Rounds can open again at ${clock(w.from)}, in ${span(w.from - now)}.` : s.settings.hours === 'any' ? 'It may open a round at any time. It waits for a good moment.' : `It may open a round until ${clock(w.to)}.`}</p>
+              <p class="hint">Each trade: take profit {cash(s.settings.cash === 'each' ? s.settings.target : s.settings.target / 4)}, stop loss {cash(s.settings.maxLoss / 4)}{s.settings.cash === 'each' && s.settings.lockAt > 0 ? `. Once ${cash(s.settings.lockAt)} up, it keeps ${cash(s.settings.lockTo)}` : ''}</p>
             </div>
           </div>
         )}

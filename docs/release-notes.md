@@ -1,5 +1,14 @@
 **Four trades. Four baskets. One robot.** QuadBasket starts in practice mode: real currency prices, pretend money, no sign-up.
 
+## New in 1.4.0
+
+- **Each trade now aims for $4** and stops at a $10 loss.
+- **Profit protection:** once a trade is $1 up, its stop loss moves to +$0.50. A sudden price jump can give less.
+- **Switches off after winning:** after 2 winning trades it stays off until you switch it on. All 4 trades open together, so that is one winning round.
+- All of these can be changed in Settings.
+- **Test on past prices:** 86 in 100 evening rounds won, but most wins are only about +$2. Evening made +$473 (2005 to 2020) and +$90 (EURUSD 2020 to 2025). Any time lost $573 in 2020 to 2025.
+- The MetaTrader 5 robot follows the same rules.
+
 ## New in 1.3.0
 
 - **You choose the trading hours** (Settings → Trading hours): Any time, Evening, or your own hours. Ending hours never close an open trade.

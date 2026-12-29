@@ -50,6 +50,12 @@ export interface Settings {
   cash: 'each' | 'total';
   lot: number;
   target: number;
+  /** once a trade is this far up, its stop loss moves into profit; 0 = never */
+  lockAt: number;
+  /** where the stop loss moves to: the profit it then keeps */
+  lockTo: number;
+  /** the bot switches itself off after this many winning trades; 0 = never */
+  stopAfterWins: number;
   /** of a whole round; each of the 4 trades stops at a quarter of it */
   maxLoss: number;
   /** 0 = no time limit */
@@ -70,7 +76,10 @@ export const DEFAULTS: Settings = {
   to: 22,
   cash: 'each',
   lot: 0.01,
-  target: 1,
+  target: 4,
+  lockAt: 1,
+  lockTo: 0.5,
+  stopAfterWins: 2,
   maxLoss: 40,
   maxMinutes: 0,
   rsiLevel: 30,
@@ -81,20 +90,27 @@ export const DEFAULTS: Settings = {
   pauseAfterLoss: 60,
 };
 
-/** 1.3: a $10 stop on each trade and no time limit. Settings still at the old standard move along, chosen ones stay. */
-export function upgrade(x: Partial<Settings> | undefined): Partial<Settings> {
+/**
+ * Moves settings still at an old standard along to the new one; chosen ones stay.
+ * `rules` is what the saved settings were written with: nothing before 1.3, 2 for 1.3, 3 from 1.4.
+ */
+export function upgrade(x: Partial<Settings> | undefined, rules = 1): Partial<Settings> {
   const s = { ...x };
-  for (const [k, old] of [['maxLoss', 12], ['maxMinutes', 480], ['riskPct', 2], ['dayLossPct', 2]] as const) if (s[k] === old) s[k] = DEFAULTS[k];
+  const old: (readonly [keyof Settings, number])[] = rules < 2 ? [['maxLoss', 12], ['maxMinutes', 480], ['riskPct', 2], ['dayLossPct', 2]] : [];
+  if (rules < 3) old.push(['target', 1]);
+  for (const [k, was] of old) if (s[k] === was) Object.assign(s, { [k]: DEFAULTS[k] });
   return s;
 }
 
 /** The last two happen only on a broker account. */
-export type Reason = 'cash out' | 'max loss' | 'time limit' | 'weekend' | 'closed by you' | 'could not open all 4 trades' | 'one trade already closed' | 'result not confirmed';
+export type Reason = 'cash out' | 'profit kept' | 'max loss' | 'time limit' | 'weekend' | 'closed by you' | 'could not open all 4 trades' | 'one trade already closed' | 'result not confirmed';
 
 export interface Leg {
   open: number;
   /** null while the trade is open */
   result: number | null;
+  /** the stop loss has moved into profit */
+  locked?: boolean;
 }
 
 export interface Round {
@@ -110,6 +126,9 @@ export interface Round {
   maxLoss: number;
   lot: number;
   maxMinutes: number;
+  /** not set on a round opened before 1.4 */
+  lockAt?: number;
+  lockTo?: number;
 }
 
 export interface Done {
@@ -158,13 +177,17 @@ export interface BotState {
   locked: boolean;
   paused: boolean;
   count: number;
+  /** winning trades since the bot was last switched on */
+  wins?: number;
+  /** how many wins made the bot switch itself off; cleared when it is switched on */
+  stopped?: number;
   pairs: Partial<Record<PairId, PairState>>;
   done: Done[];
 }
 
 export interface Candle { t: number; o: number; h: number; l: number; c: number }
 
-export type BotEvent = { type: 'open'; round: Round } | { type: 'close'; done: Done } | { type: 'lock' };
+export type BotEvent = { type: 'open'; round: Round } | { type: 'close'; done: Done } | { type: 'lock' } | { type: 'stopped'; wins: number };
 
 const M5 = 300;
 const MAX_DONE = 2000;
@@ -176,7 +199,7 @@ export const freshPair = (): PairState => ({
 
 export const freshState = (balance: number, now = 0): BotState => ({
   v: 1, start: now, balance, best: balance, base: balance, day: 0, dayPL: 0, dayLosses: 0, pauseUntil: {}, locked: false, paused: false,
-  count: 0, pairs: {}, done: [],
+  count: 0, wins: 0, pairs: {}, done: [],
 });
 
 /** Spreads widen around 17:00 New York time, when the trading day changes. */
@@ -347,9 +370,14 @@ export class Bot {
       if (now >= target - 1e-9) {
         l.result = jump || last === 0 ? now : target;
         reason = 'cash out';
+      } else if (l.locked && now <= (r.lockTo ?? 0) + 1e-9) {
+        l.result = jump ? now : r.lockTo!;
+        reason = 'profit kept';
       } else if (now <= -loss + 1e-9) {
         l.result = jump ? now : -loss;
         reason = 'max loss';
+      } else if (r.lockAt && now >= r.lockAt - 1e-9) {
+        l.locked = true;
       }
     }
     if (r.legs.some((l) => l.result == null)) {
@@ -379,11 +407,11 @@ export class Bot {
     const r = p.round!;
     const result = Math.round(r.legs.reduce((a, l) => a + (l.result ?? 0), 0) * 100) / 100;
     p.round = null;
-    this.book(r, result, reason, t);
+    this.book(r, result, reason, t, r.legs.filter((l) => (l.result ?? 0) > 0).length);
   }
 
   /** A round is over: balance, daily limits, the rest after a loss and the total loss lock. */
-  book(r: { pair: PairId; dir: 1 | -1; opened: number }, result: number, reason: Reason, t: number): Done {
+  book(r: { pair: PairId; dir: 1 | -1; opened: number }, result: number, reason: Reason, t: number, wins = 0): Done {
     const s = this.state;
     this.newDay(newYork(t).brokerDay);
     s.balance = Math.round((s.balance + result) * 100) / 100;
@@ -399,7 +427,22 @@ export class Bot {
     if (s.done.length > MAX_DONE) s.done.splice(0, s.done.length - MAX_DONE);
     this.onEvent({ type: 'close', done });
     this.checkDrop();
+    this.countWins(wins);
     return done;
+  }
+
+  /** Enough winning trades: switch off until the user switches on again. Open rounds are still looked after. */
+  private countWins(wins: number) {
+    const s = this.state;
+    const limit = this.settings.stopAfterWins;
+    if (!limit || s.paused) return;
+    s.wins = (s.wins ?? 0) + wins;
+    if (s.wins < limit) return;
+    const had = s.wins;
+    s.wins = 0;
+    s.paused = true;
+    s.stopped = had;
+    this.onEvent({ type: 'stopped', wins: had });
   }
 
   private checkDrop() {
@@ -459,7 +502,7 @@ export class Bot {
     const dir = p.signal as 1 | -1;
     const open = this.side(id, mid, factor, dir > 0);
     p.round = {
-      pair: id, dir, opened: t, fee: 0, cash: c.cash, target: c.target, maxLoss: c.maxLoss, lot: c.lot, maxMinutes: c.maxMinutes,
+      pair: id, dir, opened: t, fee: 0, cash: c.cash, target: c.target, maxLoss: c.maxLoss, lot: c.lot, maxMinutes: c.maxMinutes, lockAt: c.cash === 'each' ? c.lockAt : 0, lockTo: c.lockTo,
       legs: Array.from({ length: LEGS }, () => ({ open, result: null })),
     };
     this.onEvent({ type: 'open', round: p.round });

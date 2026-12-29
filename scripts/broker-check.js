@@ -16,10 +16,12 @@
       'EXN-SIGN': 'l-H_Acia8YoTjKFMg-3fon3NOEX8TalNVA7c01DQ9dHb7pVBJC4y06qC-DbpETzh1KToiOprqEV6uzN3t69ICQ',
     },
   });
+  // moving a stop loss needs PATCH: any answer from the server shows the app can send it
+  const patch = await ask({ type: 'http', method: 'PATCH', url: 'https://api.exness.com/v1/trading/accounts/123456/orders/1', headers: { 'Content-Type': 'application/json' }, body: '{}' });
   const other = await ask({ type: 'http', method: 'GET', url: 'https://example.com/', headers: {} });
   const set = await ask({ type: 'secret', op: 'set', value: 'smoke-secret' });
   const got = await ask({ type: 'secret', op: 'get' });
   await ask({ type: 'secret', op: 'clear' });
   const gone = await ask({ type: 'secret', op: 'get' });
-  return `exness:${reply.status || reply.error}:${String(reply.body).includes('AUTH_INVALID_API_KEY')} other-site-refused:${!!other.error} secret:${set.ok}:${got.value === 'smoke-secret'}:${gone.ok === true && gone.value == null}`;
+  return `exness:${reply.status || reply.error}:${String(reply.body).includes('AUTH_INVALID_API_KEY')} patch:${patch.status > 0} other-site-refused:${!!other.error} secret:${set.ok}:${got.value === 'smoke-secret'}:${gone.ok === true && gone.value == null}`;
 })()

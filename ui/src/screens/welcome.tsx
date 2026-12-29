@@ -28,11 +28,11 @@ export function Welcome() {
       {step === 0 && <section>
         <Baskets fills={[0, 1, 2, 3].map(() => ({ value: FILM[f], target: 1, limit: 3 }))} />
         <h1>Four trades. Four baskets. One robot.</h1>
-        <p>The robot opens 4 trades together. Each one takes its profit at $1, or stops at a $10 loss. You choose the hours it trades.</p>
+        <p>The robot opens 4 trades together. Each one aims for $4 and stops at a $10 loss. Once a trade is $1 up, its stop moves into profit. After a winning round the robot switches off until you switch it on.</p>
       </section>}
       {step === 1 && <section>
         <h1>This is practice, with pretend money</h1>
-        <ul class="dots"><li><b>Real prices, pretend money.</b> No bank, no card, no sign-up. Practice cannot lose or win real money.</li><li><b>It will lose sometimes.</b> A bad round costs up to $12. Since 2020 it only broke even in our tests.</li><li><b>It is patient.</b> Expect about one round a month on each market. Replay shows you months in a minute.</li></ul>
+        <ul class="dots"><li><b>Real prices, pretend money.</b> No bank, no card, no sign-up. Practice cannot lose or win real money.</li><li><b>It will lose sometimes.</b> A bad round costs up to $40.</li><li><b>It is patient.</b> Expect about one round a month on each market. Replay shows you months in a minute.</li></ul>
       </section>}
       {step === 2 && <section>
         <h1>How much practice money?</h1>

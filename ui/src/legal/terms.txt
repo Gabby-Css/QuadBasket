@@ -13,7 +13,7 @@ You may run the QuadBasket robot inside your broker's MetaTrader 5, started from
 Nothing in the app, the guide or the MetaTrader file is financial advice or a suggestion to trade. We do not know your situation. If you need advice, ask a licensed adviser.
 
 # No promise of profit
-Results from tests, replays and practice do not show what will happen in the future. With the standard $1 take profit and $10 stop loss, one lost trade costs as much as ten won trades bring in. In our test of EURUSD from May 2020 to 2025, opening rounds in the evening hours made a small gain and opening them at any time lost money. Practice results leave out things that happen in real trading, such as slow orders, price jumps and different broker fees.
+Results from tests, replays and practice do not show what will happen in the future. With the standard $4 take profit, $10 stop loss and protected profit, one lost trade can cost as much as twenty small won trades bring in. A moved stop loss can still be passed when the price jumps. In our test of EURUSD from May 2020 to 2025, opening rounds in the evening hours made a small gain and opening them at any time lost money. Practice results leave out things that happen in real trading, such as slow orders, price jumps and different broker fees.
 
 # Real money
 The app and the MetaTrader 5 robot can trade on a real account if you unlock that yourself. That is your own decision and your own risk. Trading currencies with borrowed money (leverage) can lose everything you put in, quickly. Only use money you can afford to lose, and check that trading is allowed where you live and that your broker is licensed.

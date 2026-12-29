@@ -12,6 +12,7 @@ test('only Exness, only https, only the three methods', () => {
   for (const ok of ['https://api.exness.com/v1/x', 'https://ap-12.exness.com/v1/x', 'https://api.exness-api.com/']) assert.ok(allowed(ok, 'GET'), ok);
   for (const no of ['http://api.exness.com/', 'https://exness.com.evil.example/', 'https://evilexness.com/', 'https://api.exness.com:8443/', 'https://me@api.exness.com/', 'https://example.com/?h=.exness.com', 'file:///etc/passwd', 'nonsense']) assert.ok(!allowed(no, 'GET'), no);
   assert.ok(!allowed('https://api.exness.com/', 'PUT'));
+  assert.ok(allowed('https://api.exness.com/', 'PATCH'));
 });
 
 test('passes on only its own headers and never follows a redirect', async () => {

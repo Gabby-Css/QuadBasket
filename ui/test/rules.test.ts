@@ -1,4 +1,4 @@
-/** The owner's rules: trade in the hours they choose, $1 take profit and $10 stop loss on each trade, no time limit. */
+/** The owner's rules: trade in the hours they choose, $4 take profit, $10 stop loss on each trade, profit kept after $1, no time limit. */
 import { describe, expect, test } from 'vitest';
 import { inHours, nextWindow } from '../src/bot/clock';
 import { Bot, DEFAULTS, freshState, upgrade, type Candle, type Settings } from '../src/bot/engine';
@@ -53,11 +53,11 @@ describe('take profit and stop loss on each trade', () => {
     expect(bot.state.done.at(-1)).toMatchObject({ reason: 'max loss' });
     expect(bot.state.done.at(-1)!.result).toBeCloseTo(-40, 0);
   });
-  test('takes $1 on each trade', () => {
+  test('a jump past the target cashes out all 4', () => {
     const { bot, t } = running();
-    bot.tick('EURUSD', t + 60, 1.1020);
+    bot.tick('EURUSD', t + 60, 1.1060);
     expect(bot.state.done[0].reason).toBe('cash out');
-    expect(bot.state.done[0].result).toBeGreaterThanOrEqual(4);
+    expect(bot.state.done[0].result).toBeGreaterThanOrEqual(16);
   });
   test('hours ending leaves the open round alone', () => {
     const { bot, t, round } = running();
@@ -75,5 +75,72 @@ describe('settings saved by an older version', () => {
   });
   test('what the user chose stays', () => {
     expect(upgrade({ maxLoss: 20, maxMinutes: 60, riskPct: 3, dayLossPct: 4, target: 2 })).toEqual({ maxLoss: 20, maxMinutes: 60, riskPct: 3, dayLossPct: 4, target: 2 });
+  });
+});
+
+describe('keeping the profit', () => {
+  test('a trade that was $1 up ends at +$0.50, not at the stop loss', () => {
+    const { bot, t, round } = running();
+    const open = round()!.legs[0].open;
+    bot.tick('EURUSD', t + 60, open + 0.0015); // $1.50 up on each trade
+    expect(round()!.legs.every((l) => l.locked)).toBe(true);
+    bot.tick('EURUSD', t + 120, open - 0.005, false); // falls a long way
+    expect(bot.state.done).toMatchObject([{ reason: 'profit kept', result: 2 }]);
+  });
+  test('a trade that never got there still stops at −$10', () => {
+    const { bot, t, round } = running();
+    const open = round()!.legs[0].open;
+    bot.tick('EURUSD', t + 60, open + 0.0009); // under $1 up
+    bot.tick('EURUSD', t + 120, open - 0.02, false);
+    expect(bot.state.done).toMatchObject([{ reason: 'max loss', result: -40 }]);
+  });
+  test('with the lock off the stop stays where it was', () => {
+    const { bot, t, round } = running({ lockAt: 0 });
+    const open = round()!.legs[0].open;
+    bot.tick('EURUSD', t + 60, open + 0.0015);
+    bot.tick('EURUSD', t + 120, open - 0.0005);
+    expect(round()!.legs.every((l) => l.result == null)).toBe(true);
+  });
+  test('the target is $4 on each trade', () => {
+    const { bot, t, round } = running();
+    bot.tick('EURUSD', t + 60, round()!.legs[0].open + 0.005, false);
+    expect(bot.state.done).toMatchObject([{ reason: 'cash out', result: 16 }]);
+  });
+});
+
+describe('switching off after winning', () => {
+  const win = (set: Partial<Settings> = {}) => {
+    const x = running(set);
+    const seen: string[] = [];
+    x.bot.onEvent = (e) => seen.push(e.type);
+    x.bot.tick('EURUSD', x.t + 60, x.round()!.legs[0].open + 0.005, false);
+    return { ...x, seen };
+  };
+  test('two winning trades or more switch the bot off, and it stays off', () => {
+    const { bot, t, seen, round } = win();
+    expect(bot.state.paused).toBe(true);
+    expect(bot.state.stopped).toBe(4);
+    expect(seen).toEqual(['close', 'stopped']);
+    bot.tick('EURUSD', t + 3600, 1.101);
+    expect(round()).toBeNull();
+  });
+  test('8 waits for two winning rounds', () => {
+    const { bot } = win({ stopAfterWins: 8 });
+    expect(bot.state.paused).toBe(false);
+    expect(bot.state.wins).toBe(4);
+  });
+  test('never, and losses do not count', () => {
+    expect(win({ stopAfterWins: 0 }).bot.state.paused).toBe(false);
+    const x = running();
+    x.bot.tick('EURUSD', x.t + 60, x.round()!.legs[0].open - 0.02);
+    expect(x.bot.state.paused).toBe(false);
+  });
+});
+
+describe('settings saved by 1.3', () => {
+  test('the $1 target becomes $4, choices stay', () => {
+    expect(upgrade({ target: 1, riskPct: 2, maxLoss: 12 }, 2)).toEqual({ target: 4, riskPct: 2, maxLoss: 12 });
+    expect(upgrade({ target: 2 }, 2)).toEqual({ target: 2 });
+    expect(upgrade({ target: 1 }, 3)).toEqual({ target: 1 });
   });
 });

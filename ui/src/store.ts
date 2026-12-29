@@ -26,8 +26,8 @@ const DAY = 86_400;
 const PREFS: Prefs = { theme: 'auto', started: false, alerts: false, background: false, startBalance: 1000 };
 
 /** Limits keep a typo from turning into a strange bot. */
-export const LIMITS: Record<'lot' | 'target' | 'maxLoss' | 'maxMinutes' | 'rsiLevel' | 'riskPct' | 'dayLossPct' | 'dayLossRounds' | 'dropPct' | 'pauseAfterLoss', [number, number, number]> = {
-  lot: [0.01, 1, 0.01], target: [0.5, 50, 0.5], maxLoss: [4, 500, 1], maxMinutes: [0, 1440, 30], rsiLevel: [10, 45, 1],
+export const LIMITS: Record<'lot' | 'target' | 'lockAt' | 'lockTo' | 'stopAfterWins' | 'maxLoss' | 'maxMinutes' | 'rsiLevel' | 'riskPct' | 'dayLossPct' | 'dayLossRounds' | 'dropPct' | 'pauseAfterLoss', [number, number, number]> = {
+  lot: [0.01, 1, 0.01], target: [0.5, 50, 0.5], lockAt: [0, 50, 0.5], lockTo: [0, 50, 0.5], stopAfterWins: [0, 100, 1], maxLoss: [4, 500, 1], maxMinutes: [0, 1440, 30], rsiLevel: [10, 45, 1],
   riskPct: [0.5, 10, 0.5], dayLossPct: [0.5, 20, 0.5], dayLossRounds: [1, 10, 1], dropPct: [2, 50, 1], pauseAfterLoss: [0, 720, 15],
 };
 const clamp = (k: keyof typeof LIMITS, v: unknown) => {
@@ -38,6 +38,8 @@ const clamp = (k: keyof typeof LIMITS, v: unknown) => {
 export function cleanSettings(x: Partial<Settings> | undefined): Settings {
   const s = { ...DEFAULTS, ...x };
   for (const k of Object.keys(LIMITS) as (keyof typeof LIMITS)[]) s[k] = clamp(k, s[k]);
+  // the stop can only move to a profit the trade has already passed
+  if (s.lockAt && s.lockTo >= s.lockAt) s.lockTo = Math.max(0, s.lockAt - 0.5);
   s.entry = s.entry === 'nonstop' ? 'nonstop' : 'smart';
   s.cash = s.cash === 'total' ? 'total' : 'each';
   s.hours = s.hours === 'evening' || s.hours === 'own' ? s.hours : 'any';
@@ -47,8 +49,8 @@ export function cleanSettings(x: Partial<Settings> | undefined): Settings {
   return s;
 }
 
-/** saved settings carry this from 1.3 on */
-const RULES = 2;
+/** what saved settings were written with: 2 is 1.3, 3 is 1.4 */
+const RULES = 3;
 
 function read(): Saved {
   try {
@@ -57,7 +59,7 @@ function read(): Saved {
       const bot: BotState = { ...freshState(x.bot.balance), ...x.bot };
       if (!bot.pairs || typeof bot.pairs !== 'object') bot.pairs = {};
       if (!bot.pauseUntil || typeof bot.pauseUntil !== 'object') bot.pauseUntil = {};
-      return { v: 1, prefs: { ...PREFS, ...x.prefs }, settings: cleanSettings(x.rules === RULES ? x.settings : upgrade(x.settings)), bot };
+      return { v: 1, prefs: { ...PREFS, ...x.prefs }, settings: cleanSettings(upgrade(x.settings, x.rules ?? 1)), bot };
     }
   } catch { /* first start, or damaged data: begin again */ }
   return { v: 1, prefs: { ...PREFS }, settings: cleanSettings(undefined), bot: freshState(PREFS.startBalance) };
@@ -255,6 +257,10 @@ class Store {
       shell.haptic(won ? 'win' : 'loss');
       this.say(`${won ? 'Cashed out' : 'Round closed'}: ${signed(e.done.result)} on ${e.done.pair}`, won ? 'win' : 'loss');
       if (this.prefs.alerts) shell.notify('open-' + e.done.pair, won ? `Cashed out ${signed(e.done.result)}` : `Round closed ${signed(e.done.result)}`, `${e.done.pair}, ${e.done.reason}. Practice balance ${cash(e.done.balance)}.`);
+    } else if (e.type === 'stopped') {
+      const text = `${e.wins} winning trades. Switch it on when you want more.`;
+      this.say(`The bot switched itself off after ${text}`, 'win');
+      if (this.prefs.alerts) shell.notify('stopped', 'Bot switched off', text);
     } else {
       this.say('The bot locked itself: the total loss limit was reached', 'loss');
       if (this.prefs.alerts) shell.notify('lock', 'Bot locked', 'The total loss limit was reached. Open the app to unlock it.');
@@ -360,6 +366,7 @@ class Store {
     this.quiet = null;
     const done = events.flatMap((e) => (e.type === 'close' ? [e.done] : []));
     if (now - from <= 300) { for (const e of events) this.tell(e); return; } // only just missed: tell it like live news
+    for (const e of events) if (e.type === 'stopped') this.tell(e);
     if (!done.length && !skipped) return;
     this.away = { from: Math.min(this.away?.from ?? from, from), done: [...(this.away?.done ?? []), ...done], skipped: skipped || this.away?.skipped };
     if (done.length && !this.active && this.prefs.alerts) shell.notify('away', `${done.length === 1 ? 'A round' : done.length + ' rounds'} finished: ${signed(done.reduce((a, d) => a + d.result, 0))}`, 'This happened while there was no connection.');
@@ -376,7 +383,7 @@ class Store {
 
   /** On/off switch. A round that is already open keeps running to its target or its limit. */
   setOn(on: boolean) {
-    if (on) this.fromNow(PAIR_IDS);
+    if (on) { this.fromNow(PAIR_IDS); this.state.wins = 0; delete this.state.stopped; }
     this.state.paused = !on;
     this.save();
     this.stayAwake();

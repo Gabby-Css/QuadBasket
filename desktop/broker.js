@@ -7,7 +7,7 @@ const HOSTS = /^[a-z0-9.-]+\.(exness\.com|exness-api\.com)$/;
 function allowed(address, method) {
   let url;
   try { url = new URL(address); } catch { return false; }
-  return url.protocol === 'https:' && !url.username && !url.password && !url.port && HOSTS.test(url.hostname) && ['GET', 'POST', 'DELETE'].includes(method);
+  return url.protocol === 'https:' && !url.username && !url.password && !url.port && HOSTS.test(url.hostname) && ['GET', 'POST', 'PATCH', 'DELETE'].includes(method);
 }
 
 /** `fetch` must not be the page's: the server refuses web pages. `safe` is Electron's safeStorage. */
