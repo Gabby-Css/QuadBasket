@@ -1,5 +1,14 @@
 **Four trades. Four baskets. One robot.** QuadBasket starts in practice mode: real currency prices, pretend money, no sign-up.
 
+## New in 1.5.0
+
+- **New Tools tab** for crypto, forex and gold traders: find Solana tokens, check a token for traps, look up what a public wallet holds, paper trade with $1,000 of pretend money, practise on old charts candle by candle, work out your trade size, and keep a journal you can export.
+- **Tools never place real orders**, use no wallet and no keys, and the robot does not use them.
+- **Token labels are REJECT, INCOMPLETE or RESEARCH ONLY.** None of them means buy.
+- Replay moved into Tools (Robot replay).
+- The guide has new how-to chapters and a seven-day practice plan.
+- Inspired by a list of seven open-source crypto tools. Their code is not inside the app: these are our own, simpler versions on free public data. Whale and influencer buy feeds and past wallet profit rankings need a paid data key and are not included.
+
 ## New in 1.4.0
 
 - **Each trade now aims for $4** and stops at a $10 loss.

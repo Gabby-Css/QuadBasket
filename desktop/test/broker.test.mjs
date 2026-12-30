@@ -12,6 +12,13 @@ test('only Exness, only https, only the three methods', () => {
   for (const ok of ['https://api.exness.com/v1/x', 'https://ap-12.exness.com/v1/x', 'https://api.exness-api.com/']) assert.ok(allowed(ok, 'GET'), ok);
   for (const no of ['http://api.exness.com/', 'https://exness.com.evil.example/', 'https://evilexness.com/', 'https://api.exness.com:8443/', 'https://me@api.exness.com/', 'https://example.com/?h=.exness.com', 'file:///etc/passwd', 'nonsense']) assert.ok(!allowed(no, 'GET'), no);
   assert.ok(!allowed('https://api.exness.com/', 'PUT'));
+  // public token data: read only, exact host names
+  for (const host of ['api.geckoterminal.com', 'api.dexscreener.com', 'api.rugcheck.xyz', 'lite-api.jup.ag']) {
+    assert.ok(allowed(`https://${host}/x`, 'GET'), host);
+    for (const method of ['POST', 'PATCH', 'DELETE']) assert.ok(!allowed(`https://${host}/x`, method), host + method);
+    assert.ok(!allowed(`https://x.${host}/`, 'GET'));
+    assert.ok(!allowed(`https://${host}.evil.example/`, 'GET'));
+  }
   assert.ok(allowed('https://api.exness.com/', 'PATCH'));
 });
 

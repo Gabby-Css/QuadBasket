@@ -104,6 +104,11 @@ class Store {
   away: Away | null = null;
   toast: { id: number; text: string; tone: 'win' | 'loss' | 'plain' } | null = null;
   tab: Tab = 'home';
+  /** The open tool inside the Tools tab, the token it is about, and the guide chapter to show first. */
+  tool: Tool | null = null;
+  mint = '';
+  wallet = '';
+  chapter = 'what';
   /** a screen lying over the tabs */
   over: Over = null;
   sheet: Sheet = null;
@@ -475,11 +480,14 @@ class Store {
   }
 
   openOver(over: Over) { this.over = over; this.sheet = null; scrollTo(0, 0); document.querySelector('main')?.scrollTo(0, 0); this.redraw(); }
-  go(tab: Tab) { this.tab = tab; this.over = null; this.sheet = null; scrollTo(0, 0); document.querySelector('main')?.scrollTo(0, 0); this.redraw(); }
+  openTool(tool: Tool | null, mint?: string) { if (mint !== undefined) this.mint = mint; this.go('tools'); this.tool = tool; this.redraw(); }
+  openGuide(chapter: string) { this.chapter = chapter; this.go('guide'); }
+  go(tab: Tab) { this.tab = tab; this.tool = null; this.over = null; this.sheet = null; scrollTo(0, 0); document.querySelector('main')?.scrollTo(0, 0); this.redraw(); }
   show(sheet: Sheet) { this.sheet = sheet; this.redraw(); }
 }
 
-export type Tab = 'home' | 'rounds' | 'replay' | 'guide' | 'settings';
+export type Tab = 'home' | 'rounds' | 'tools' | 'guide' | 'settings';
+export type Tool = 'find' | 'check' | 'wallet' | 'journal' | 'paper' | 'train' | 'replay' | 'size';
 export type Over = null | 'broker' | 'mt5';
 export type Sheet = null | { kind: 'restart' } | { kind: 'erase' } | { kind: 'close'; id: PairId } | { kind: 'legal'; page: 'privacy' | 'terms' | 'credits' } | { kind: 'round'; done: Done } | { kind: 'nonstop' };
 

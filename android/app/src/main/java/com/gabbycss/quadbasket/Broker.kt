@@ -21,6 +21,8 @@ object Broker {
     private val pool = Executors.newFixedThreadPool(3)
     private val hosts = Regex("^[a-z0-9.-]+\\.(exness\\.com|exness-api\\.com)$")
     private val methods = setOf("GET", "POST", "PATCH", "DELETE")
+    // Public token data for the research tools. Read only: GET, no key, nothing about the user is sent.
+    private val open = setOf("api.geckoterminal.com", "api.dexscreener.com", "api.rugcheck.xyz", "lite-api.jup.ag")
     private const val LIMIT = 4_000_000
     private const val ALIAS = "quadbasket.broker"
 
@@ -40,8 +42,8 @@ object Broker {
         val url = URL(message.optString("url"))
         val method = message.optString("method")
         require(
-            url.protocol == "https" && hosts.matches(url.host) && url.userInfo == null &&
-                (url.port == -1 || url.port == 443) && method in methods
+            url.protocol == "https" && url.userInfo == null && (url.port == -1 || url.port == 443) &&
+                if (hosts.matches(url.host)) method in methods else url.host in open && method == "GET"
         )
         val connection = url.openConnection() as HttpsURLConnection
         try {

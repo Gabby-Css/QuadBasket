@@ -3,11 +3,13 @@
 const fs = require('node:fs');
 
 const HOSTS = /^[a-z0-9.-]+\.(exness\.com|exness-api\.com)$/;
+// Public token data for the research tools. Read only: GET, no key, nothing about the user is sent.
+const PUBLIC = new Set(['api.geckoterminal.com', 'api.dexscreener.com', 'api.rugcheck.xyz', 'lite-api.jup.ag']);
 
 function allowed(address, method) {
   let url;
   try { url = new URL(address); } catch { return false; }
-  return url.protocol === 'https:' && !url.username && !url.password && !url.port && HOSTS.test(url.hostname) && ['GET', 'POST', 'PATCH', 'DELETE'].includes(method);
+  return url.protocol === 'https:' && !url.username && !url.password && !url.port && (HOSTS.test(url.hostname) ? ['GET', 'POST', 'PATCH', 'DELETE'].includes(method) : PUBLIC.has(url.hostname) && method === 'GET');
 }
 
 /** `fetch` must not be the page's: the server refuses web pages. `safe` is Electron's safeStorage. */

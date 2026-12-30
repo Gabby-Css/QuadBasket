@@ -37,7 +37,7 @@ function request(message: object, ms: number): Promise<any> {
     post({ ...message, id });
   });
 }
-/** A web request made by the shell, for Exness only (its server does not accept web pages). */
+/** A web request made by the shell: Exness, and read-only public token data (see the shells' allow lists). */
 export async function http(method: string, url: string, headers: Record<string, string>, body?: string): Promise<{ status: number; body: string }> {
   const e = await request({ type: 'http', method, url, headers, ...(body != null && { body }) }, 30_000);
   if (e.error || !e.status) throw new Error(String(e.error || 'no answer'));

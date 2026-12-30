@@ -1,4 +1,4 @@
-Last changed: 28 December 2026
+Last changed: 30 December 2026
 
 # Practice first
 QuadBasket is a learning tool. The app starts in practice mode and trades pretend money there. It never holds your money and cannot deposit or withdraw it.
@@ -11,6 +11,9 @@ You may run the QuadBasket robot inside your broker's MetaTrader 5, started from
 
 # Not advice
 Nothing in the app, the guide or the MetaTrader file is financial advice or a suggestion to trade. We do not know your situation. If you need advice, ask a licensed adviser.
+
+# Tools
+The research tools show figures from other services, which can be wrong, late or missing. A label such as "Research only" is not approval, and no label is advice to buy or sell. Tokens, memecoins above all, can lose all their value or become impossible to sell. Paper trading and the chart trainer are simpler than real markets.
 
 # No promise of profit
 Results from tests, replays and practice do not show what will happen in the future. With the standard $4 take profit, $10 stop loss and protected profit, one lost trade can cost as much as twenty small won trades bring in. A moved stop loss can still be passed when the price jumps. In our test of EURUSD from May 2020 to 2025, opening rounds in the evening hours made a small gain and opening them at any time lost money. Practice results leave out things that happen in real trading, such as slow orders, price jumps and different broker fees.

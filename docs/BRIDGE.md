@@ -20,7 +20,7 @@ All trading logic, storage (localStorage) and the price connection (WebSocket to
 | `save` | `name`, `mime`, `text` | text file: Android share sheet via FileProvider (cache/exports), iOS share sheet, desktop save dialog |
 | `copyAsset` | `path` (inside the bundled web folder), `name`, `mime` | same as `save`, but for a bundled file such as the PDF guide or the .mq5 file |
 | `haptic` | `kind`: "tap" "win" "loss" | short vibration, ignored on desktop |
-| `http` | `id`, `method` GET/POST/DELETE, `url`, `headers`, `body?` | make the request and answer with an `http` event. Only https to `*.exness.com` or `*.exness-api.com`, only `EXN-*` and `Content-Type` headers, redirects never followed. Exness does not accept requests from web pages, which is why the shell does it |
+| `http` | `id`, `method` GET/POST/PATCH/DELETE, `url`, `headers`, `body?` | make the request and answer with an `http` event. Only https to `*.exness.com` or `*.exness-api.com`, only `EXN-*` and `Content-Type` headers, redirects never followed. Exness does not accept requests from web pages, which is why the shell does it. Also GET only (no headers needed) to `api.geckoterminal.com`, `api.dexscreener.com`, `api.rugcheck.xyz` and `lite-api.jup.ag`, the public token data the Tools tab reads |
 | `secret` | `id`, `op` "set" "get" "clear", `value?` | keep one secret (the broker key) in protected storage: Android Keystore, iOS Keychain, Windows DPAPI. Answer with a `secret` event |
 
 ## shell -> UI

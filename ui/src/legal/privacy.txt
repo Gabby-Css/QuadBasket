@@ -1,4 +1,4 @@
-Last changed: 28 December 2026
+Last changed: 30 December 2026
 
 **Short version: the app keeps everything on your device and collects nothing about you.**
 
@@ -14,7 +14,9 @@ If you use the MetaTrader 5 screen, the app reads small files the robot writes o
 # What goes over the internet
 To show prices, the app connects to the public price server of Deriv (api.derivws.com). Like every website, that server can see your internet address (IP) and which currency pairs are asked for. The app sends no name, no email and no results. Deriv has its own privacy policy. QuadBasket is not made by Deriv and is not connected to it.
 
-Links you tap (help page, releases) open in your browser on GitHub.
+The Tools tab asks public services for token data, only when you use it: GeckoTerminal (lists and price charts), DexScreener (prices and liquidity), RugCheck (risk reports) and Jupiter (jup.ag, what a wallet address holds). Each can see your internet address and the token or public wallet address you look up. No key is sent and they are not connected to QuadBasket. Your journal and practice trades stay on your device. If you use "Copy AI question" and paste it into an AI service, that service gets what you paste.
+
+Links you tap open in your browser: GitHub for help and releases, rugcheck.xyz for a report.
 
 # Permissions
 Notifications: only if you switch on Alerts. On Android, "keep running" uses a silent notice, a short vibration, and keeps the phone from sleeping fully while it is on.

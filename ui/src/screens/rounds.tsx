@@ -49,7 +49,7 @@ export function Rounds() {
     return (
       <div class="page"><h1 class="page-title">Rounds</h1>
         <Card class="empty"><h2>No finished rounds yet</h2><p>Each round the bot finishes is listed here, wins and losses. In Smart mode that is about one a month on each market.</p>
-          <button type="button" class="main" onClick={() => s.go('replay')}>Replay the last 60 days</button></Card></div>
+          <button type="button" class="main" onClick={() => s.openTool('replay')}>Replay the last 60 days</button></Card></div>
     );
   }
   const first = done[0].balance - done[0].result;

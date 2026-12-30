@@ -49,7 +49,7 @@ try {
   if (process.platform === 'win32') {
     const report = await page.evaluate(fs.readFileSync(new URL('../../scripts/broker-check.js', import.meta.url), 'utf8'));
     console.log('broker check:', report);
-    assert.equal(report, 'exness:401:true patch:true other-site-refused:true secret:true:true:true');
+    assert.ok(report.startsWith('exness:401:true patch:true other-site-refused:true secret:true:true:true public-post-refused:true '), report);
   }
 
   // The robot files travel inside the app and can be copied into MetaTrader.

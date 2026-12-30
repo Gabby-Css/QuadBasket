@@ -1,6 +1,7 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { GUIDE, type Block } from '../guide';
 import { open, saveAsset } from '../shell';
+import { useStore } from '../store';
 import { Card, Rich } from '../ui/bits';
 import { Icon } from '../ui/icons';
 
@@ -20,7 +21,9 @@ function View({ b }: { b: Block }) {
 const Out = ({ t }: { t: string }) => <button type="button" class="inline" onClick={() => open(urlIn(t))}>Open <Icon n="open" size={15} /></button>;
 
 export function Guide() {
-  const [at, setAt] = useState<string | null>('what');
+  const s = useStore();
+  const [at, setAt] = useState<string | null>(s.chapter);
+  useEffect(() => { if (s.chapter !== 'what') document.getElementById('c-' + s.chapter)?.scrollIntoView(); s.chapter = 'what'; }, []);
   return (
     <div class="page guide">
       <h1 class="page-title">Guide</h1>

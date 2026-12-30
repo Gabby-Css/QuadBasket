@@ -8,6 +8,7 @@ It opens 4 trades as one round, aims for $4 on each trade, moves the stop loss i
 - **Your Exness account (phone or PC):** paste your own API key and the app trades it by itself, 4 trades with stop loss and take profit held at Exness. Needs an Exness-platform account (not MT4/MT5) in US dollars. Demo or real; real money stays locked until you type GO LIVE.
 - **MetaTrader 5 (Windows):** press **Start bot** and the robot runs inside MetaTrader 5, shown live in the app, at Exness or another broker.
 - **Gold (XAUUSD)** can be switched on in Settings, next to the currency pairs.
+- **Tools tab:** Solana token checks (REJECT, INCOMPLETE or RESEARCH ONLY), wallet look-up, paper trading, a candle-by-candle chart trainer, a trade size calculator and a journal. Read only: no wallet, no keys, no real orders.
 - **TradingView:** [tradingview/QuadBasket.pine](tradingview/QuadBasket.pine) shows the same setups on a 5 minute forex chart and tests them on past prices. Paste it into the Pine Editor. **It still uses the earlier rules ($1 target, no moved stop, no switching off).** It cannot place trades at a broker. An earlier version was checked with an open-source Pine runner on made-up prices; it has not been run inside TradingView itself.
 
 <p>
@@ -15,6 +16,9 @@ It opens 4 trades as one round, aims for $4 on each trade, moves the stop loss i
   <img src="docs/shots/exness.png" width="220" alt="A demo Exness account with trades open">
   <img src="docs/shots/replay.png" width="220" alt="Result of a 60 day replay">
   <img src="docs/shots/settings.png" width="220" alt="Settings">
+  <img src="docs/shots/tools.png" width="220" alt="The Tools tab">
+  <img src="docs/shots/check.png" width="220" alt="A token check that says REJECT, on example data">
+  <img src="docs/shots/train.png" width="220" alt="The chart trainer">
 </p>
 
 **[Download](https://github.com/Gabby-Css/QuadBasket/releases/latest)** · **[Beginner's guide (PDF)](docs/QuadBasket-Guide.pdf)** · [Privacy](ui/src/legal/privacy.txt) · [Terms and risk notice](ui/src/legal/terms.txt)

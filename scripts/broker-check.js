@@ -1,5 +1,6 @@
 // Run inside the real app on each platform. Asks the shell to reach Exness with a made-up key (the example
-// from Exness's own documents), to reach another site, and to keep and forget a secret.
+// from Exness's own documents), to reach another site, and to keep and forget a secret. Then it asks for public
+// token data: sending anything there must be refused; the last word only reports whether the data arrived.
 (async () => {
   let n = 1000;
   const ask = (m) => new Promise((done) => {
@@ -23,5 +24,11 @@
   const got = await ask({ type: 'secret', op: 'get' });
   await ask({ type: 'secret', op: 'clear' });
   const gone = await ask({ type: 'secret', op: 'get' });
-  return `exness:${reply.status || reply.error}:${String(reply.body).includes('AUTH_INVALID_API_KEY')} patch:${patch.status > 0} other-site-refused:${!!other.error} secret:${set.ok}:${got.value === 'smoke-secret'}:${gone.ok === true && gone.value == null}`;
+  const post = await ask({ type: 'http', method: 'POST', url: 'https://api.geckoterminal.com/api/v2/networks/solana/trending_pools', headers: {}, body: '{}' });
+  const data = [];
+  for (const url of ['https://api.geckoterminal.com/api/v2/networks/solana/trending_pools?page=1', 'https://api.dexscreener.com/tokens/v1/solana/So11111111111111111111111111111111111111112', 'https://api.rugcheck.xyz/v1/tokens/DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263/report/summary', 'https://lite-api.jup.ag/ultra/v1/holdings/5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1']) {
+    const r = await ask({ type: 'http', method: 'GET', url, headers: {} });
+    data.push(r.status || r.error);
+  }
+  return `exness:${reply.status || reply.error}:${String(reply.body).includes('AUTH_INVALID_API_KEY')} patch:${patch.status > 0} other-site-refused:${!!other.error} secret:${set.ok}:${got.value === 'smoke-secret'}:${gone.ok === true && gone.value == null} public-post-refused:${!!post.error} public:${data.join(',')}`;
 })()

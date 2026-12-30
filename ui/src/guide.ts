@@ -86,7 +86,7 @@ export const GUIDE: Chapter[] = [
         'Tick the box and tap **Start practising**.',
         'Look at the top of the screen. When it says **Live**, real prices are coming in.',
         'That is all. The robot is on. You do not have to press buy or sell, ever.',
-        'Do not want to wait? Open **Replay**, choose **60 days** and tap **Replay**. You will see right away what the robot would have done.',
+        'Do not want to wait? Open **Tools**, then **Robot replay**, choose **60 days** and tap **Replay**. You will see right away what the robot would have done.',
       ] },
       { shot: 'welcome', alt: 'Choosing the practice money on the welcome screen' },
     ],
@@ -149,7 +149,7 @@ export const GUIDE: Chapter[] = [
     id: 'replay', title: 'Replay the past', blurb: 'See months of trading in a minute',
     blocks: [
       { steps: [
-        'Open the **Replay** tab.',
+        'Open the **Tools** tab, then tap **Robot replay**.',
         'Choose 7, 30, 60 or 180 days. The first 180 day replay takes several minutes, because the price server hands out old prices slowly.',
         'Tap **Replay**. The app downloads the real past prices and lets the robot trade them on a separate practice account. Your own balance does not change.',
         'Look at the line. It shows how the money would have grown or shrunk.',
@@ -252,6 +252,83 @@ export const GUIDE: Chapter[] = [
         'Click the **Algo Trading** button at the top so that it turns green.',
       ] },
       { note: 'The robot places no trades on a real-money account until you type GO LIVE in its settings inside MetaTrader. Please read the next chapter before you ever do that.', tone: 'warn' },
+    ],
+  },
+  {
+    id: 'tools', title: 'Tools: research and practice', blurb: 'Check tokens, paper trade, train your eye',
+    blocks: [
+      { p: 'The **Tools** tab is for learning before you risk anything. **Nothing in it places a real order, and the robot does not use it.** It needs the internet.' },
+      { table: { head: ['Tool', 'What it is for'], rows: [
+        ['Find tokens', 'Solana tokens that are trending or brand new'],
+        ['Check a token', 'Looks for common traps and labels the token'],
+        ['Look up a wallet', 'What a public address holds right now'],
+        ['Journal', 'Your saved checks. Export them to a spreadsheet'],
+        ['Paper trading', 'Buy and sell real tokens with $1,000 of pretend money'],
+        ['Chart trainer', 'Old price charts for gold, forex and tokens, one candle at a time'],
+        ['Robot replay', 'The robot trading past forex prices'],
+        ['Trade size', 'How big a trade can be for the risk you choose'],
+      ] } },
+      { shot: 'tools', alt: 'The Tools tab' },
+      { note: 'Never type a seed phrase or private key into this app or anywhere else. The wallet tool only needs a public address.', tone: 'warn' },
+    ],
+  },
+  {
+    id: 'crypto', title: 'For crypto traders', blurb: 'Check first, practise second',
+    blocks: [
+      { steps: [
+        'Open **Find tokens** and tap one, or paste its address into **Check a token**. Copy the address itself, because fake tokens often use a real name.',
+        'Read the label. **REJECT** means a serious problem was found. **INCOMPLETE** means something important is unknown. **RESEARCH ONLY** means these checks found no serious problem. None of them means buy.',
+        'Read every line under Problems, Unknown and Read carefully.',
+        'Write a short note and tap **Save to journal**.',
+        'If you want to test your idea, tap **Practice trade** and buy with pretend money. Write why before you buy.',
+        'Look again after an hour and after a day. Sell, then read your own reason again.',
+        'For a second opinion, tap **Copy AI question** and paste it into Grok, Claude or another AI chat. It can explain the figures. It cannot tell you the future.',
+      ] },
+      { shot: 'check', alt: 'The result of checking a token' },
+      { h: 'What the words mean' },
+      { terms: [
+        ['Mint authority', 'Someone can still print more tokens, which can make yours worth much less.'],
+        ['Freeze authority', 'Someone can lock your tokens so you cannot sell.'],
+        ['Liquidity', 'The money sitting in the pool. If it is small, selling can be impossible.'],
+        ['Top holder', 'The biggest owner. If one person holds a lot, one sale can crash the price.'],
+        ['Price impact', 'How much your own order moves the price against you.'],
+      ] },
+      { note: 'Most memecoins lose nearly all their value. A clean report does not stop a creator or a group of holders from selling on you.', tone: 'warn' },
+    ],
+  },
+  {
+    id: 'forex', title: 'For forex and gold traders', blurb: 'Train your eye and size your trades',
+    blocks: [
+      { steps: [
+        'Open **Chart trainer**, choose Gold or a currency pair and tap **Start**.',
+        'Decide your rule before you look further. For example: buy only after a pullback in a rising market.',
+        'Tap **Next candle** until your rule appears, then **Buy** or **Sell**. The stop and target are set for you.',
+        'Move forward until the trade ends. Your result is shown in R: 1R is what you risked.',
+        'Do at least 100 trades before you judge a rule. Ten lucky trades prove nothing.',
+        'Before a real trade, open **Trade size** and enter your account size, the risk you accept and your stop distance.',
+      ] },
+      { shot: 'train', alt: 'The chart trainer with an open trade' },
+      { table: { head: ['Habit', 'Why it matters'], rows: [
+        ['Risk 1% or less on one trade', 'Ten losses in a row then cost about 10%, which you can recover from'],
+        ['Decide the stop before you enter', 'Moving it further away turns small losses into big ones'],
+        ['Count spread and slippage', 'A rule that only just works without costs loses with them'],
+        ['Keep a journal', 'You learn which of your reasons actually work'],
+      ] } },
+    ],
+  },
+  {
+    id: 'week', title: 'Seven days of practice', blurb: 'A short plan before any real money',
+    blocks: [
+      { table: { head: ['Day', 'Do this'], rows: [
+        ['1', 'Check five different tokens and save each one to the journal'],
+        ['2', 'Check them again. Note what changed and where each figure came from'],
+        ['3', 'Find tokens with missing or worrying figures and say why you would leave them'],
+        ['4', 'Do 30 trades in the Chart trainer without changing your rule'],
+        ['5', 'Paper trade three ideas and write the reason before each one'],
+        ['6', 'Try bigger orders and thin markets to see what costs do to you'],
+        ['7', 'Export the journal. Add up wins, losses and your worst losing run, honestly'],
+      ] } },
+      { note: 'If the week ends with a loss, that is a useful result. It cost you nothing.', tone: 'good' },
     ],
   },
   {

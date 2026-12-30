@@ -33,6 +33,6 @@ report="$(cat "$data/Documents/smoke.txt" 2>/dev/null || echo none)"
 echo "Page reported: $report"
 cp ~/Library/Logs/DiagnosticReports/QuadBasket* "$out/" 2>/dev/null || true
 case "$report" in
-  *"1|ios|"*QuadBasket*"|exness:401:true patch:true other-site-refused:true secret:true:true:true"*) echo "Smoke test passed" ;;
+  *"1|ios|"*QuadBasket*"|exness:401:true patch:true other-site-refused:true secret:true:true:true public-post-refused:true "*) echo "Smoke test passed" ;;
   *) echo "Smoke test failed"; exit 1 ;;
 esac
