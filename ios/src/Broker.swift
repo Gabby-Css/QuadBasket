@@ -14,13 +14,13 @@ enum Broker {
     private static let session = URLSession(configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
 
     // Public token data for the research tools. Read only: GET, no key, nothing about the user is sent.
-    private static let open: Set<String> = ["api.geckoterminal.com", "api.dexscreener.com", "api.rugcheck.xyz", "lite-api.jup.ag"]
+    private static let publicHosts: Set<String> = ["api.geckoterminal.com", "api.dexscreener.com", "api.rugcheck.xyz", "lite-api.jup.ag"]
 
     private static func allowed(_ url: URL, _ method: String) -> Bool {
         guard url.scheme == "https", url.user == nil, url.port == nil || url.port == 443,
               let host = url.host?.lowercased() else { return false }
         if host.hasSuffix(".exness.com") || host.hasSuffix(".exness-api.com") { return ["GET", "POST", "PATCH", "DELETE"].contains(method) }
-        return open.contains(host) && method == "GET"
+        return publicHosts.contains(host) && method == "GET"
     }
 
     /// Answers on the main thread.
