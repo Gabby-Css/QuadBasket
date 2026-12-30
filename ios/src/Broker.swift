@@ -13,10 +13,14 @@ enum Broker {
 
     private static let session = URLSession(configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
 
-    private static func allowed(_ url: URL) -> Bool {
+    // Public token data for the research tools. Read only: GET, no key, nothing about the user is sent.
+    private static let open: Set<String> = ["api.geckoterminal.com", "api.dexscreener.com", "api.rugcheck.xyz", "lite-api.jup.ag"]
+
+    private static func allowed(_ url: URL, _ method: String) -> Bool {
         guard url.scheme == "https", url.user == nil, url.port == nil || url.port == 443,
               let host = url.host?.lowercased() else { return false }
-        return host.hasSuffix(".exness.com") || host.hasSuffix(".exness-api.com")
+        if host.hasSuffix(".exness.com") || host.hasSuffix(".exness-api.com") { return ["GET", "POST", "PATCH", "DELETE"].contains(method) }
+        return open.contains(host) && method == "GET"
     }
 
     /// Answers on the main thread.
@@ -28,8 +32,7 @@ enum Broker {
             DispatchQueue.main.async { done(event) }
         }
         let method = message["method"] as? String ?? ""
-        guard let url = URL(string: message["url"] as? String ?? ""), allowed(url),
-              ["GET", "POST", "PATCH", "DELETE"].contains(method) else {
+        guard let url = URL(string: message["url"] as? String ?? ""), allowed(url, method) else {
             answer(["error": "refused"])
             return
         }
