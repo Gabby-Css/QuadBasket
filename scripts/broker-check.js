@@ -37,7 +37,7 @@
     'https://api.geckoterminal.com/api/v2/networks/solana/trending_pools?page=1',
     'https://api.dexscreener.com/tokens/v1/solana/So11111111111111111111111111111111111111112',
     'https://api.rugcheck.xyz/v1/tokens/DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263/report/summary',
-    'https://lite-api.jup.ag/ultra/v1/holdings/5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1',
+    'https://lite-api.jup.ag/ultra/v1/holdings/3X2LFoTQecbpqCR7G5tL1kczqBKurjKPHhKSZrJ4wgWc',
   ].map((url) => ask({ type: 'http', method: 'GET', url, headers: {} }, 10000).then((r) => r.status || r.error)));
   window.qbEvent = before;
   return `exness:${reply.status || reply.error}:${String(reply.body).includes('AUTH_INVALID_API_KEY')} patch:${patch.status > 0} other-site-refused:${!!other.error} secret:${set.ok}:${got.value === 'smoke-secret'}:${gone.ok === true && gone.value == null} public-post-refused:${!!post.error} public:${data.join(',')}`;
